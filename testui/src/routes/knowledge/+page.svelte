@@ -21,7 +21,7 @@
  onMount(() => { void search(); });
 </script>
 
-<svelte:head><title>本機優先知識庫｜HakkaGPT</title></svelte:head>
+<svelte:head><title>台灣客家AI生態系 | HakkaGPT</title></svelte:head>
 <main>
  <header><a href="/">← 回到對話</a><span>HakkaGPT · 本機試作</span></header>
  <h1>從華語意思，找到客語說法</h1>
