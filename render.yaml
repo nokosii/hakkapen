@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: hakkapen
+    runtime: docker
+    repo: https://github.com/nokosii/hakkapen.git
+    branch: main
+    plan: 0.5c-512mb
+    numInstances: 1
+    dockerfilePath: ./deploy/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    disk:
+      name: hakkapen-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: HAKKA_TESTUI_GATEWAY_URL
+        value: https://hakkagpt.ouob.net
+      - key: HAKKA_TESTUI_API_KEY
+        sync: false
+      - key: GOHAKKA_TTS_TOKEN
+        sync: false
+      - key: HAKKA_LOCAL_API_KEY
+        generateValue: true
+      - key: HAKKA_DATA_DIR
+        value: /var/data/hakkapen

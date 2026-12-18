@@ -1,0 +1,51 @@
+{
+  "suites": [
+    "make v2-test",
+    "make v2-integration",
+    "make v2-e2e",
+    "make v2-console-test",
+    "make v2-console-e2e",
+    "make v2-testui-test",
+    "make v2-testui-e2e",
+    "make v2-testui-voice-e2e",
+    "make v2-voice-test",
+    "make v2-voice-integration",
+    "make v2-voice-e2e"
+  ],
+  "integration_branch": "main",
+  "full_suites": [
+    {
+      "cwd": ".",
+      "command": "make v2-test"
+    },
+    {
+      "cwd": ".",
+      "command": "make v2-integration"
+    },
+    {
+      "cwd": ".",
+      "command": "make v2-console-test"
+    },
+    {
+      "cwd": ".",
+      "command": "make v2-console-e2e"
+    },
+    {
+      "cwd": ".",
+      "command": "make v2-testui-test"
+    },
+    {
+      "cwd": ".",
+      "command": "make v2-testui-e2e"
+    },
+    {
+      "cwd": ".",
+      "command": "make v2-voice-test"
+    },
+    {
+      "cwd": ".",
+      "command": "make v2-voice-integration",
+      "local_only": true
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+# Disposable V2 integration stack (three-tier-testing): PostgreSQL and Redis only.
+# Standalone: never layered on another compose file. Ports are published on
+# loopback and chosen by Docker, so parallel worktrees never collide; read them
+# with `docker compose port`. scripts/integration.sh drives it end to end:
+#   V2_INTEGRATION_PROJECT=hakkagpt_v2_integration_<task> scripts/integration.sh
+# All values are fake test values.
+name: hakkagpt_v2_integration
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: hakkagpt_v2_test
+      POSTGRES_USER: hakkagpt_v2_test
+      POSTGRES_PASSWORD: hakkagpt_v2_test  # gitleaks:allow (fake test credential)
+    ports:
+      - "127.0.0.1::5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hakkagpt_v2_test -d hakkagpt_v2_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    tmpfs:
+      - /var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1::6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

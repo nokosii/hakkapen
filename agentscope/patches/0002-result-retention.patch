@@ -1,0 +1,522 @@
+diff --git a/src/agentscope/app/__init__.py b/src/agentscope/app/__init__.py
+index 039cf8e4..3dfdbfa5 100644
+--- a/src/agentscope/app/__init__.py
++++ b/src/agentscope/app/__init__.py
+@@ -10,6 +10,7 @@ from ._execution import (
+     ExecutionHooks,
+     RunAdmission,
+     RunRef,
++    RunTrigger,
+     SessionRef,
+     StopKind,
+     StopRequest,
+@@ -28,6 +29,7 @@ __all__ = [
+     "ExecutionHooks",
+     "RunAdmission",
+     "RunRef",
++    "RunTrigger",
+     "SessionRef",
+     "StopKind",
+     "StopRequest",
+diff --git a/src/agentscope/app/_app.py b/src/agentscope/app/_app.py
+index 688c8112..2f0598f4 100644
+--- a/src/agentscope/app/_app.py
++++ b/src/agentscope/app/_app.py
+@@ -99,6 +99,7 @@ def create_app(
+     custom_agent_cls: Type[Agent] | None = None,
+     inbox_delivery_hook: InboxDeliveryHook | None = None,
+     execution_hooks: ExecutionHooks | None = None,
++    inbox_delivery_store=None,
+     resource_access_policy: ResourceAccessPolicyBase | None = None,
+     channels: list[Type[ChannelBase]] | None = None,
+     download_secret: str | None = None,
+@@ -297,8 +298,21 @@ def create_app(
+     # Attach shared state that lifespan and dependencies read from app.state
+     app.state.storage = storage
+     app.state.message_bus = message_bus
+-    app.state.execution_hooks = execution_hooks
++    if inbox_delivery_store is not None and inbox_delivery_hook is None:
++        raise ValueError("durable delivery requires an admission hook")
++    if getattr(message_bus, "_controlled_app_bound", False) or (
++        (inbox_delivery_store is not None or execution_hooks is not None)
++        and hasattr(message_bus, "inbox_delivery_store")
++    ):
++        raise RuntimeError("controlled delivery requires a fresh MessageBus per app")
+     message_bus.set_inbox_delivery_hook(inbox_delivery_hook)
++    message_bus._controlled_app_bound = (
++        inbox_delivery_store is not None or execution_hooks is not None
++    )
++    app.state.execution_hooks = execution_hooks
++    message_bus.execution_hooks = execution_hooks
++    message_bus.inbox_delivery_store = inbox_delivery_store
++    app.state.inbox_delivery_store = inbox_delivery_store
+     workspace_manager.bind_storage(storage)
+     app.state.workspace_manager = workspace_manager
+     app.state.knowledge_base_manager = knowledge_base_manager
+diff --git a/src/agentscope/app/_bus_ops.py b/src/agentscope/app/_bus_ops.py
+index e6939ed2..dce6689e 100644
+--- a/src/agentscope/app/_bus_ops.py
++++ b/src/agentscope/app/_bus_ops.py
+@@ -85,6 +85,7 @@ async def enqueue_run_trigger(
+         "resume",
+         "message",
+     ] = MessageBusKeys.WAKEUP_KIND_WAKE,
++    trigger_id: str | None = None,
+     inputs: UserConfirmResultEvent
+     | ExternalExecutionResultEvent
+     | UserInterruptEvent
+@@ -128,6 +129,29 @@ async def enqueue_run_trigger(
+             ``model_dump(mode="json")`` internally — callers pass the
+             event object, not a pre-serialised dict.
+     """
++    hooks = getattr(bus, "execution_hooks", None)
++    if hooks is not None:
++        from hashlib import sha256
++        import json
++        import uuid
++        from ._execution import RunTrigger, SessionRef, current_run
++
++        payload = inputs.model_dump(mode="json") if inputs is not None else None
++        origin = current_run.get()
++        identity = trigger_id
++        if identity is None:
++            origin_id = origin.run_id if origin is not None else uuid.uuid4().hex
++            identity = sha256(json.dumps(
++                [origin_id, user_id, session_id, agent_id, kind, payload],
++                sort_keys=True,
++            ).encode()).hexdigest()
++        await hooks.capture_trigger(RunTrigger(
++            trigger_id=identity,
++            target=SessionRef(user_id=user_id, agent_id=agent_id, session_id=session_id),
++            kind=kind, input_payload=payload,
++        ))
++        return  # The Coordinator now owns this retained input and its admission.
++
+     await bus.queue_push(
+         MessageBusKeys.wakeup_queue(),
+         {
+@@ -174,6 +198,7 @@ async def deliver_to_inbox(
+     payload: dict,
+     delivery_id: str | None = None,
+     source: InboxDeliverySource | None = None,
++    source_run: dict | None = None,
+ ) -> None:
+     """Push a payload to a session inbox and wake the session if no run
+     is currently consuming it.
+@@ -192,45 +217,73 @@ async def deliver_to_inbox(
+             :class:`~agentscope.message.HintBlock`.
+     """
+     hook = bus.get_inbox_delivery_hook()
++    store = getattr(bus, "inbox_delivery_store", None)
++    resolved_id = delivery_id or payload.get("id")
++    retained_state = None
++    if store is not None:
++        from dataclasses import asdict
++        from hashlib import sha256
++        from ._delivery import ResultRetentionError
++
++        if source_run is None:
++            from ._execution import current_run
++
++            origin = current_run.get()
++            source_run = asdict(origin) if origin is not None else None
++        if source_run is None:
++            raise ResultRetentionError("durable results require an identified source run")
++        if delivery_id is None:
++            event = "failure" if source == InboxDeliverySource.SERVICE_FAILURE else resolved_id
++            resolved_id = sha256(
++                f"{source_run['run_id']}:{session_id}:{agent_id}:{event}".encode(),
++            ).hexdigest()
++            payload = {**payload, "id": resolved_id}
+     if hook is not None:
+-        # A payload id is stable only when the producer retries the same
+-        # constructed event. Producers that reconstruct events must supply a
+-        # durable event identity explicitly.
+-        resolved_id = delivery_id or payload.get("id")
+         if not isinstance(resolved_id, str) or not resolved_id:
+             raise ValueError("pre-inbox delivery hook requires delivery_id")
+-        decision = await hook.prepare(
+-            InboxDelivery(
+-                delivery_id=resolved_id,
+-                user_id=user_id,
+-                session_id=session_id,
+-                agent_id=agent_id,
+-                payload=payload,
+-                source=source,
+-            ),
++        delivery = InboxDelivery(
++            delivery_id=resolved_id, user_id=user_id, session_id=session_id,
++            agent_id=agent_id, payload=payload, source=source, source_run=source_run,
+         )
++        if store is not None:
++            retained_state = await store.retain(delivery)
++            if retained_state not in ("pending", "deferred"):
++                return  # A claimed/uncertain handoff must never be replayed blindly.
++        decision = await hook.prepare(delivery)
+         if decision == InboxDeliveryDecision.DEFERRED:
++            if store is not None:
++                await store.transition(user_id, resolved_id, retained_state, "deferred")
+             return
+         if decision != InboxDeliveryDecision.DELIVER:
+             raise ValueError(f"unknown inbox delivery decision: {decision!r}")
+-
+-    async with bus.acquire_lock(
+-        MessageBusKeys.inbox_lock(session_id),
+-        ttl_secs=MessageBusKeys.INBOX_LOCK_TTL_SECS,
+-    ):
+-        await bus.queue_push(MessageBusKeys.inbox(session_id), payload)
+-        consumer = await bus.registry_get(
+-            MessageBusKeys.inbox_consumer(session_id),
+-            MessageBusKeys.INBOX_CONSUMER_FIELD,
+-        )
+-
+-    if consumer is None:
+-        await enqueue_run_trigger(
+-            bus,
+-            user_id=user_id,
+-            session_id=session_id,
+-            agent_id=agent_id,
+-        )
++        if store is not None:
++            claimed = await store.transition(user_id, resolved_id, retained_state, "delivering")
++            if not claimed:
++                return
++
++    try:
++        async with bus.acquire_lock(
++            MessageBusKeys.inbox_lock(session_id),
++            ttl_secs=MessageBusKeys.INBOX_LOCK_TTL_SECS,
++        ):
++            await bus.queue_push(MessageBusKeys.inbox(session_id), payload)
++            consumer = await bus.registry_get(
++                MessageBusKeys.inbox_consumer(session_id),
++                MessageBusKeys.INBOX_CONSUMER_FIELD,
++            )
++        if consumer is None:
++            await enqueue_run_trigger(
++                bus, user_id=user_id, session_id=session_id, agent_id=agent_id,
++                trigger_id=resolved_id,
++            )
++        if store is not None:
++            await store.transition(user_id, resolved_id, "delivering", "handed_off")
++    except BaseException:
++        # The queue push may already have committed. Retain ambiguity, including
++        # cancellation; never reset the event to an automatically retryable state.
++        if store is not None:
++            await store.transition(user_id, resolved_id, "delivering", "recovery")
++        raise
+ 
+ 
+ async def register_inbox_consumer(bus: "MessageBus", session_id: str) -> None:
+diff --git a/src/agentscope/app/_delivery.py b/src/agentscope/app/_delivery.py
+index 2c24c56e..e832d69e 100644
+--- a/src/agentscope/app/_delivery.py
++++ b/src/agentscope/app/_delivery.py
+@@ -27,6 +27,7 @@ class InboxDelivery:
+     agent_id: str
+     payload: dict
+     source: InboxDeliverySource | None = None
++    source_run: dict | None = None
+ 
+ 
+ class InboxDeliveryDecision(str, Enum):
+@@ -46,3 +47,7 @@ class InboxDeliveryHook(Protocol):
+ 
+     async def prepare(self, delivery: InboxDelivery) -> InboxDeliveryDecision:
+         """Return the delivery decision or raise before native mutation."""
++
++
++class ResultRetentionError(RuntimeError):
++    """The producer result could not be retained; completion is not safe."""
+diff --git a/src/agentscope/app/_execution.py b/src/agentscope/app/_execution.py
+index 5d8f7aa5..3a2fff96 100644
+--- a/src/agentscope/app/_execution.py
++++ b/src/agentscope/app/_execution.py
+@@ -46,6 +46,16 @@ class SessionRef:
+     session_id: str
+ 
+ 
++@dataclass(frozen=True)
++class RunTrigger:
++    """An internal input retained before dispatch; destination run allocated later."""
++
++    trigger_id: str
++    target: SessionRef
++    kind: str
++    input_payload: dict | None
++
++
+ @dataclass(frozen=True)
+ class TaskRef:
+     task_id: str
+@@ -79,6 +89,9 @@ class TerminalReceipt:
+ class ExecutionHooks(Protocol):
+     """Optional app-owned execution lifecycle collaborator."""
+ 
++    async def capture_trigger(self, trigger: RunTrigger) -> None:
++        """Durably retain an internal input before acknowledging its source."""
++
+     async def admit_run(self, admission: RunAdmission) -> AdmissionDecision:
+         """Accept, defer, or reject before a session lock is acquired."""
+ 
+diff --git a/src/agentscope/app/_lifespan.py b/src/agentscope/app/_lifespan.py
+index 5f499f62..703f0b06 100644
+--- a/src/agentscope/app/_lifespan.py
++++ b/src/agentscope/app/_lifespan.py
+@@ -57,6 +57,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+     async with AsyncExitStack() as stack:
+         await stack.enter_async_context(storage)
+         await stack.enter_async_context(message_bus)
++        if app.state.inbox_delivery_store is not None:
++            await stack.enter_async_context(app.state.inbox_delivery_store)
+         await stack.enter_async_context(workspace_manager)
+         if knowledge_base_manager is not None:
+             # ``KnowledgeBaseManagerBase.__aenter__`` enters the bound
+diff --git a/src/agentscope/app/_manager/_wakeup_dispatcher.py b/src/agentscope/app/_manager/_wakeup_dispatcher.py
+index 32b7fc79..d797ce9c 100644
+--- a/src/agentscope/app/_manager/_wakeup_dispatcher.py
++++ b/src/agentscope/app/_manager/_wakeup_dispatcher.py
+@@ -177,6 +177,11 @@ class WakeupDispatcher:
+ 
+     async def _drain_and_dispatch(self) -> None:
+         """Read up to a batch of trigger entries and dispatch each."""
++        if getattr(self._bus, "execution_hooks", None) is not None:
++            # Controlled producers persist through capture_trigger instead.
++            # Legacy raw entries stay untouched until an explicit migration;
++            # draining them before durable capture would introduce a loss window.
++            return
+         try:
+             raw_entries = await self._bus.queue_drain(
+                 MessageBusKeys.wakeup_queue(),
+@@ -329,20 +334,12 @@ class WakeupDispatcher:
+             return
+ 
+         try:
+-            source = (
+-                "hitl_resume"
+-                if is_resume
+-                else "rerun"
+-                if is_message
+-                else "wakeup"
+-            )
+             self._registry.spawn(
+                 self._chat_service.run(
+                     user_id=user_id,
+                     session_id=session_id,
+                     agent_id=agent_id,
+                     input_msg=input_msg,
+-                    source=source,
+                 ),
+                 session_id=session_id,
+                 name=f"{kind}-run:{session_id}",
+diff --git a/src/agentscope/app/_result_store.py b/src/agentscope/app/_result_store.py
+new file mode 100644
+index 00000000..ba74180c
+--- /dev/null
++++ b/src/agentscope/app/_result_store.py
+@@ -0,0 +1,109 @@
++"""Durable source records for the optional controlled delivery extension.
++
++SQL tables belong to the integration deployment, not AgentScope's built-in
++storage schema. Call create_schema explicitly in a test/migration step.
++"""
++from dataclasses import asdict
++
++from sqlalchemy import Column, JSON, MetaData, String, Table, insert, select, update
++from sqlalchemy.exc import IntegrityError
++from sqlalchemy.ext.asyncio import create_async_engine
++
++from ._delivery import InboxDelivery, InboxDeliverySource, ResultRetentionError
++
++
++class SQLResultStore:
++    """PostgreSQL/SQLite adapter; uncertain native handoffs require reconciliation."""
++
++    def __init__(self, url: str) -> None:
++        self.engine = create_async_engine(url)
++        self.metadata = MetaData()
++        self.results = Table(
++            "integration_result_delivery", self.metadata,
++            Column("user_id", String(255), primary_key=True),
++            Column("delivery_id", String(255), primary_key=True),
++            Column("record", JSON, nullable=False),
++            Column("state", String(32), nullable=False),
++        )
++
++    async def create_schema(self) -> None:
++        async with self.engine.begin() as connection:
++            await connection.run_sync(self.metadata.create_all)
++
++    async def __aenter__(self):
++        return self
++
++    async def __aexit__(self, *_args):
++        await self.engine.dispose()
++
++    def _key(self, user_id: str, delivery_id: str):
++        return (
++            (self.results.c.user_id == user_id)
++            & (self.results.c.delivery_id == delivery_id)
++        )
++
++    async def retain(self, delivery: InboxDelivery) -> str:
++        record = asdict(delivery)
++        try:
++            async with self.engine.begin() as connection:
++                await connection.execute(insert(self.results).values(
++                    user_id=delivery.user_id, delivery_id=delivery.delivery_id,
++                    record=record, state="pending",
++                ))
++            return "pending"
++        except IntegrityError:
++            existing = await self.get(delivery.user_id, delivery.delivery_id)
++            if existing is None or existing[0] != record:
++                raise ResultRetentionError("result identity reused with a different payload")
++            return existing[1]
++        except Exception as exc:
++            raise ResultRetentionError("result retention failed") from exc
++
++    async def get(self, user_id: str, delivery_id: str):
++        async with self.engine.connect() as connection:
++            row = (await connection.execute(
++                select(self.results.c.record, self.results.c.state)
++                .where(self._key(user_id, delivery_id)),
++            )).first()
++            return None if row is None else (row.record, row.state)
++
++    async def transition(self, user_id: str, delivery_id: str,
++                         expected: str, target: str) -> bool:
++        async with self.engine.begin() as connection:
++            result = await connection.execute(
++                update(self.results)
++                .where(self._key(user_id, delivery_id), self.results.c.state == expected)
++                .values(state=target),
++            )
++            return result.rowcount == 1
++
++    async def pending(self, user_id: str) -> list[InboxDelivery]:
++        """Only pre-handoff records are automatically retryable."""
++        async with self.engine.connect() as connection:
++            records = (await connection.execute(
++                select(self.results.c.record).where(
++                    self.results.c.user_id == user_id,
++                    self.results.c.state.in_(("pending", "deferred")),
++                ),
++            )).scalars().all()
++        return [InboxDelivery(**{
++            **record,
++            "source": InboxDeliverySource(record["source"]) if record["source"] else None,
++        }) for record in records]
++
++    async def retry(self, bus, user_id: str, delivery_id: str) -> None:
++        """Re-offer a retained event to the hook, without rerunning its producer."""
++        from ._bus_ops import deliver_to_inbox
++
++        existing = await self.get(user_id, delivery_id)
++        if existing is None:
++            raise KeyError(delivery_id)
++        record, state = existing
++        if state not in ("pending", "deferred"):
++            return
++        await deliver_to_inbox(
++            bus, user_id=record["user_id"], session_id=record["session_id"],
++            agent_id=record["agent_id"], payload=record["payload"],
++            delivery_id=record["delivery_id"], source_run=record["source_run"],
++            source=InboxDeliverySource(record["source"]) if record["source"] else None,
++        )
+diff --git a/src/agentscope/app/_router/_chat.py b/src/agentscope/app/_router/_chat.py
+index a7a75113..5e16b28f 100644
+--- a/src/agentscope/app/_router/_chat.py
++++ b/src/agentscope/app/_router/_chat.py
+@@ -98,6 +98,15 @@ async def chat(
+             Only direct-spawn paths (new messages / ``None``) can raise
+             this; the enqueued resume path never does.
+     """
++    if chat_service.execution_hooks_enabled and request.run_ref is None:
++        raise HTTPException(status_code=422, detail="run_ref is required for controlled inputs")
++    if request.run_ref is not None and (
++        request.run_ref.user_id != user_id
++        or request.run_ref.agent_id != request.agent_id
++        or request.run_ref.session_id != request.session_id
++    ):
++        raise HTTPException(status_code=422, detail="run_ref does not match input owner")
++
+     # ------------------------------------------------------------------
+     # HITL resume — route to the owning session, then enqueue.
+     #
+@@ -132,6 +141,7 @@ async def chat(
+             agent_id=run_agent_id,
+             kind=MessageBusKeys.WAKEUP_KIND_RESUME,
+             inputs=request.input,
++            trigger_id=request.run_ref.request_id if request.run_ref else None,
+         )
+         return ChatTriggerResponse(status="started", session_id=run_session_id)
+ 
+diff --git a/src/agentscope/app/_service/_chat.py b/src/agentscope/app/_service/_chat.py
+index 00b93741..0b72f7fa 100644
+--- a/src/agentscope/app/_service/_chat.py
++++ b/src/agentscope/app/_service/_chat.py
+@@ -274,8 +274,8 @@ class ChatService:
+         ]
+         self._execution_hooks = execution_hooks
+         self._live_runs: dict[str, tuple[RunRef, asyncio.Task]] = {}
+-        self._stopped_run_ids: set[str] = set()
+-        self._pending_stop_run_ids: set[str] = set()
++        self._stopped_run_ids: set[RunRef] = set()
++        self._pending_stop_run_ids: set[RunRef] = set()
+         self._execution_lock = asyncio.Lock()
+ 
+     async def run(
+@@ -353,6 +353,8 @@ class ChatService:
+                 return
+ 
+         async with self._execution_lock:
++            if hooks is not None and session_id in self._live_runs:
++                raise RuntimeError("an identified run already owns this session")
+             task = asyncio.current_task()
+             if task is None:
+                 raise RuntimeError("ChatService.run requires an asyncio task.")
+@@ -416,13 +418,13 @@ class ChatService:
+         async with self._execution_lock:
+             live = self._live_runs.get(expected.session_id)
+             if (
+-                expected.run_id in self._stopped_run_ids
+-                or expected.run_id in self._pending_stop_run_ids
++                expected in self._stopped_run_ids
++                or expected in self._pending_stop_run_ids
+             ):
+                 return "duplicate"
+             if live is None or live[0] != expected:
+                 return "stale"
+-            self._pending_stop_run_ids.add(expected.run_id)
++            self._pending_stop_run_ids.add(expected)
+         try:
+             if self._execution_hooks is not None:
+                 decision = await self._execution_hooks.request_stop(request)
+@@ -432,11 +434,11 @@ class ChatService:
+                 live = self._live_runs.get(expected.session_id)
+                 if live is None or live[0] != expected:
+                     return "stale"
+-                self._stopped_run_ids.add(expected.run_id)
++                self._stopped_run_ids.add(expected)
+                 live[1].cancel()
+         finally:
+             async with self._execution_lock:
+-                self._pending_stop_run_ids.discard(expected.run_id)
++                self._pending_stop_run_ids.discard(expected)
+         return "accepted"
+ 
+     async def _auto_name_session(
+@@ -669,7 +671,11 @@ class ChatService:
+                 payload=hint.model_dump(mode="json"),
+                 source=InboxDeliverySource.SERVICE_FAILURE,
+             )
+-        except Exception:  # pylint: disable=broad-except
++        except Exception as exc:  # pylint: disable=broad-except
++            from .._delivery import ResultRetentionError
++
++            if isinstance(exc, ResultRetentionError):
++                raise
+             logger.exception(
+                 "Failed to notify team leader %r that member %r stopped.",
+                 team_ctx.leader_name,

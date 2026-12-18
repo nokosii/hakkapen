@@ -1,0 +1,484 @@
+{
+	"source": {
+		"repository": "https://github.com/agentscope-ai/agentscope",
+		"tag": "v2.0.8",
+		"commit": "c7d8e31bfd0a2f85e67b6235bd44c09fce259106",
+		"root": "examples/web_ui/frontend",
+		"license": "upstream/LICENSE",
+		"licenseSha256": "4186bcadf358c60080060309769db6b2a352720d7353d827bb574c600fee9913",
+		"notice": null,
+		"via": {
+			"note": "Adopted through Morari's read-only agent console, then cut down to the session list, conversation and tool calls (hakkaGPT #16). Every file is still checked against the AgentScope original below, never against Morari.",
+			"repository": "ouob-tw/Morari",
+			"path": "console",
+			"commit": "af529a4b4999d6f80c4ec97b03f5fc62e571e0de"
+		}
+	},
+	"styleImports": {
+		"css": [
+			"@import 'tailwindcss';",
+			"@import 'tw-animate-css';",
+			"@import 'shadcn/tailwind.css';",
+			"@import '@fontsource-variable/geist';",
+			"@import '@fontsource-variable/geist-mono';",
+			"@source '../node_modules/streamdown/dist/*.js';",
+			"@source '../node_modules/@streamdown/*/dist/*.js';",
+			"@plugin '@tailwindcss/typography';"
+		],
+		"tsCss": [
+			"./index.css",
+			"streamdown/styles.css",
+			"react-diff-view/style/index.css"
+		],
+		"packages": {
+			"tailwindcss": "4.3.0",
+			"@tailwindcss/vite": "4.3.0",
+			"tw-animate-css": "1.4.0",
+			"shadcn": "4.13.0",
+			"@fontsource-variable/geist": "5.2.8",
+			"@fontsource-variable/geist-mono": "5.3.0",
+			"@tailwindcss/typography": "0.5.19",
+			"streamdown": "2.5.0",
+			"lucide-react": "1.16.0",
+			"react-diff-view": "3.3.3"
+		}
+	},
+	"files": [
+		{
+			"local": "index.html",
+			"upstream": "examples/web_ui/frontend/index.html",
+			"sha256": "0f56080338637b2959e11d79b84601e8dd90c9079f70b117de3709e05a924b0e",
+			"status": "patched",
+			"reason": "Name the page hakkaGPT 監控後台 in the browser tab.",
+			"patch": "upstream/patches/index.html.diff"
+		},
+		{
+			"local": "public/agentscope.svg",
+			"upstream": "examples/web_ui/frontend/public/agentscope.svg",
+			"sha256": "b7fdef512f46cc38f82ca73ca547de203841e8deb1ac593d5326497f881551ce",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/main.tsx",
+			"upstream": "examples/web_ui/frontend/src/main.tsx",
+			"sha256": "e574548a2f96c1b30d39e4ef373037d9cc2e774556aac74043c296fb5a3b9b4a",
+			"status": "patched",
+			"reason": "Mount the read-only console app instead of the full official app.",
+			"patch": "upstream/patches/src/main.tsx.diff"
+		},
+		{
+			"local": "src/index.css",
+			"upstream": "examples/web_ui/frontend/src/index.css",
+			"sha256": "8cf1c844795e521a03f413227fc85d9798a56e68435a4abaaa5c6f07945e4ca3",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/lib/utils.ts",
+			"upstream": "examples/web_ui/frontend/src/lib/utils.ts",
+			"sha256": "00951e855140d1c5d2e22e48944b650f6771063c545138eedda499afacede71c",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/utils/common.ts",
+			"upstream": "examples/web_ui/frontend/src/utils/common.ts",
+			"sha256": "a3d86c7af49bc63f092d4ca1af1219f9b22287ec28c8493d96db59708e909515",
+			"status": "patched",
+			"reason": "Remove the native credential helper and the clipboard error log.",
+			"patch": "upstream/patches/src/utils/common.ts.diff"
+		},
+		{
+			"local": "src/i18n/index.ts",
+			"upstream": "examples/web_ui/frontend/src/i18n/index.ts",
+			"sha256": "76fc0abb1aef1c19b6bfedda92ef054a68d9f7640904752cbb74a6e90fc368bd",
+			"status": "patched",
+			"reason": "Choose en/zh/zh-Hant from navigator only (Taiwan, Hong Kong, Macau or Hant read Traditional Chinese from src/i18n/zh-hant.ts); no language detector or localStorage cache.",
+			"patch": "upstream/patches/src/i18n/index.ts.diff"
+		},
+		{
+			"local": "src/i18n/useI18n.ts",
+			"upstream": "examples/web_ui/frontend/src/i18n/useI18n.ts",
+			"sha256": "85e60221a3219dffa391fb87e0e1e9e590533613f3a803c5c1f580013f85b60b",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/i18n/locales/en.json",
+			"upstream": "examples/web_ui/frontend/src/i18n/locales/en.json",
+			"sha256": "98323e8201d87be33c7c3688526ad37114f07f55d2924c69eaad87575a8b7667",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/i18n/locales/zh.json",
+			"upstream": "examples/web_ui/frontend/src/i18n/locales/zh.json",
+			"sha256": "ee88daa820cb06c759ebbc8b75b256277f2c73667351e97669e6384c3d7ada7c",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/hooks/use-mobile.ts",
+			"upstream": "examples/web_ui/frontend/src/hooks/use-mobile.ts",
+			"sha256": "143e6b6ecd13c93024a03334eed4815b34969bd053085e4e9dec02e224b9682f",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/components/markdown/index.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/markdown/index.tsx",
+			"sha256": "da54ac72c7eb7bbd22b0975761cb00fc88cb463c7fa34a0f741097b403755d36",
+			"status": "patched",
+			"reason": "No raw HTML, plugins, media or non-http(s) links; links open without referrer/opener.",
+			"patch": "upstream/patches/src/components/markdown/index.tsx.diff"
+		},
+		{
+			"local": "src/components/chat/ASMessageBubble.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/chat/ASMessageBubble.tsx",
+			"sha256": "e49793bee768e64fe3999aba31bf083a421de44a8ee4b3578fe27efa1ad9fa4d",
+			"status": "patched",
+			"reason": "Static stored history: no audio playback, live timers, shimmer, confirmation prop or image fetch; message IDs shown; orphan results kept in stored order. Thinking, hints and grouped-tool disclosure triggers are real buttons for keyboard use. Reply and thinking durations use the console seconds rule (one decimal); an unfinished thinking block has no duration instead of a 0s sentinel; the input and output token counts are each shown only above zero (#56 B3). A stored block type without a renderer is shown through the shared raw-data view (YAML with 複製 JSON) instead of a JSON dump (#56 B4); the reply footer (message ID, time, tokens) wraps instead of pushing the conversation sideways on a phone.",
+			"patch": "upstream/patches/src/components/chat/ASMessageBubble.tsx.diff"
+		},
+		{
+			"local": "src/components/chat/tool-renderers/index.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/chat/tool-renderers/index.tsx",
+			"sha256": "0158c5ac41edb43264175df541c381ed8e678b618f4fdefc4e9efada91139215",
+			"status": "patched",
+			"reason": "Register no dedicated renderer: hakkaGPT's tools (translation, search, page reading) all use the generic one, which keeps the full stored record (IDs, input, state, output).",
+			"patch": "upstream/patches/src/components/chat/tool-renderers/index.tsx.diff"
+		},
+		{
+			"local": "src/components/chat/tool-renderers/types.ts",
+			"upstream": "examples/web_ui/frontend/src/components/chat/tool-renderers/types.ts",
+			"sha256": "c4bf5b84825284bc26bc11142e5b4f63c8349f61467ae0fb2ca7756a58e23d55",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/components/chat/tool-renderers/DefaultRenderer.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/chat/tool-renderers/DefaultRenderer.tsx",
+			"sha256": "5e4896c9f3547438c8f83df09a9ab6962bef3572a87eb506493263c4c96db8f1",
+			"status": "patched",
+			"reason": "Generic body keeps call/result IDs, stored input and stored output as text in every state, in full (no height cap) and wrapped.",
+			"patch": "upstream/patches/src/components/chat/tool-renderers/DefaultRenderer.tsx.diff"
+		},
+		{
+			"local": "src/components/chat/tool-renderers/_shared.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/chat/tool-renderers/_shared.tsx",
+			"sha256": "8bce3688ee9241e46ccd2effc28ef4d8c9f69a00a8d16d4b29affafa7ac3772b",
+			"status": "patched",
+			"reason": "Static tool state mark with a Traditional Chinese state label; no spinner or running shimmer; expandable rows are buttons for keyboard use.",
+			"patch": "upstream/patches/src/components/chat/tool-renderers/_shared.tsx.diff"
+		},
+		{
+			"local": null,
+			"upstream": "examples/web_ui/frontend/src/components/chat/tool-renderers/BashRenderer.tsx",
+			"sha256": "958d671cc760ee0ee52be0e1ab3cecdcda5d316ceda49bdefe453f84364633e9",
+			"status": "reference",
+			"reason": "Class-token source only; not compiled."
+		},
+		{
+			"local": null,
+			"upstream": "examples/web_ui/frontend/src/components/chat/tool-renderers/DiffPreview.tsx",
+			"sha256": "8dcfbc94fffa16ebf9250613c1968f7866b35ccbae5c8a1f31e25e35cd8de4a7",
+			"status": "reference",
+			"reason": "Class-token source only; not compiled."
+		},
+		{
+			"local": null,
+			"upstream": "examples/web_ui/frontend/src/components/chat/tool-renderers/EditRenderer.tsx",
+			"sha256": "78067d6c440b3255cf4523c983d36a46fa2a8a94c6b88c58c59d4c35a2da1ebb",
+			"status": "reference",
+			"reason": "Class-token source only; not compiled."
+		},
+		{
+			"local": null,
+			"upstream": "examples/web_ui/frontend/src/components/chat/tool-renderers/GlobRenderer.tsx",
+			"sha256": "2543660f311f39e1aca2fee5a960792b7e3a1a529182fc39e9f1cff7c9565d24",
+			"status": "reference",
+			"reason": "Class-token source only; not compiled."
+		},
+		{
+			"local": null,
+			"upstream": "examples/web_ui/frontend/src/components/chat/tool-renderers/GrepRenderer.tsx",
+			"sha256": "992a6ef4582961bf9491f61053d7bd0162c5907d26215469ce7c251c43093d4f",
+			"status": "reference",
+			"reason": "Class-token source only; not compiled."
+		},
+		{
+			"local": null,
+			"upstream": "examples/web_ui/frontend/src/components/chat/tool-renderers/ReadRenderer.tsx",
+			"sha256": "ed9b2fc391f7cebb89c2e86151b07507bf9abd00dcc21bc1a4d0ae555e5e3461",
+			"status": "reference",
+			"reason": "Class-token source only; not compiled."
+		},
+		{
+			"local": null,
+			"upstream": "examples/web_ui/frontend/src/components/chat/tool-renderers/TaskCreateRenderer.tsx",
+			"sha256": "f2a7504369b635c0cc3cc8c5f9ac57f1d82c6ecc07896dd92e62706c90b6473c",
+			"status": "reference",
+			"reason": "Class-token source only; not compiled."
+		},
+		{
+			"local": null,
+			"upstream": "examples/web_ui/frontend/src/components/chat/tool-renderers/WriteRenderer.tsx",
+			"sha256": "7878f9c335dafd4ff676b7e936753733b3009dae166c8a0017463d8050126b2e",
+			"status": "reference",
+			"reason": "Class-token source only; not compiled."
+		},
+		{
+			"local": "src/components/ui/alert.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/ui/alert.tsx",
+			"sha256": "d438049658112f788bd8da51e1302c5067fc6fcd5ea91885d2981bf993f14013",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/components/ui/attachment.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/ui/attachment.tsx",
+			"sha256": "552f0145bd3a651093aa259de66d0f8f731a26771a2ac985716836fe3fb4f03d",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/components/ui/badge.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/ui/badge.tsx",
+			"sha256": "98c3f5fd99d745a6c653742c3f6c399c499116ada5fb1537fd00be9d0ab9e2a2",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/components/ui/bubble.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/ui/bubble.tsx",
+			"sha256": "4faf4b8d11126153318defd15fd0bdc603eaaaf00033efda742bd68590fb9131",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/components/ui/button.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/ui/button.tsx",
+			"sha256": "fe902ecf6e0b66a572c9120cff7ee9e95d3db86013ddfd8014d84879760e4bbf",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/components/ui/collapsible.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/ui/collapsible.tsx",
+			"sha256": "2a75a2bb9b6af32fb0b8a7342f2ec5f9df3f95729a5eb1df65db9c435d69ee3d",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/components/ui/empty.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/ui/empty.tsx",
+			"sha256": "39d8faf3055c72d3e3fefd5a4c4f2420f223a687e4fe27118f801d574e6e3533",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/components/ui/input.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/ui/input.tsx",
+			"sha256": "979e06273c7dbc297bffe247554698e19ef77766a9b1412753c5b34c8dbff1be",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/components/ui/message.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/ui/message.tsx",
+			"sha256": "85ba89ff5789186078ac4c623deddefaf20dcfac781ba519486c32779cd6c897",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/components/ui/separator.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/ui/separator.tsx",
+			"sha256": "6b9f2c5ff8c971271bc821522325d2fad2498b0b14e324c46042487a00b0ca3f",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/components/ui/sheet.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/ui/sheet.tsx",
+			"sha256": "f286afcf8b09eb18a0c4270c329e4d9cba31e584cd006cf1ca0c659f7b2e92fd",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/components/ui/sidebar.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/ui/sidebar.tsx",
+			"sha256": "4834c610894764502e1b0a5dcc2b90aafbd82dd7f39d363155b222de77585a51",
+			"status": "patched",
+			"reason": "Do not persist sidebar state in a cookie; give the phone drawer an opaque background so the page behind does not show through its text.",
+			"patch": "upstream/patches/src/components/ui/sidebar.tsx.diff"
+		},
+		{
+			"local": "src/components/ui/skeleton.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/ui/skeleton.tsx",
+			"sha256": "e6d858eaf5cba21496844f2c6973fe7b7bb87e8fbf237bd81d92d427ea065fe4",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/components/ui/tooltip.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/ui/tooltip.tsx",
+			"sha256": "6ff8499c2f1dcd94994133f8be84744329428ebd0c66c4b6928747bd429b1a35",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/pages/chat/index.tsx",
+			"upstream": "examples/web_ui/frontend/src/pages/chat/index.tsx",
+			"sha256": "63bb51beb26d148cb45a5d5e4d866407ed4eade993e86852039b2030bae18b44",
+			"status": "patched",
+			"reason": "Read-only shell: every user's stored sessions come from the console server's fixed reads; a user picker instead of the agent picker, a deleted marker and message count on each session; no create, rename, delete, route or agent settings.",
+			"patch": "upstream/patches/src/pages/chat/index.tsx.diff"
+		},
+		{
+			"local": "src/pages/chat/ChatViewport.tsx",
+			"upstream": "examples/web_ui/frontend/src/pages/chat/ChatViewport.tsx",
+			"sha256": "17008bf081bb879d1b29ec92ccc2dce4352301fd043a395949e1c4ad684260e6",
+			"status": "patched",
+			"reason": "Read-only viewport: the open session's title, owner and deleted mark, all-details switch and manual refresh; no native session API, model write, SSE/live run state or panel dock.",
+			"patch": "upstream/patches/src/pages/chat/ChatViewport.tsx.diff"
+		},
+		{
+			"local": "src/components/chat/ChatContent.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/chat/ChatContent.tsx",
+			"sha256": "fa0d5969bb6fc3d51e91daa3b9153f0b63734a74daa6f220076d847bf255597b",
+			"status": "patched",
+			"reason": "Stored history only: no input, send, stop, confirmation card, working-directory or git controls, no spinner and no continue action. The auto-scrolling stream primitive is replaced by a plain scroll container that pages older history upward and keeps the reader position; unrenderable records stay visible.",
+			"patch": "upstream/patches/src/components/chat/ChatContent.tsx.diff"
+		},
+		{
+			"local": "src/components/layout/AppSidebar.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/layout/AppSidebar.tsx",
+			"sha256": "0200a852e7a7f5be3be7e439d316e385dc296e188a397616eb5a3bddce6ab489",
+			"status": "patched",
+			"reason": "Keep only the Chat entry and the in-memory language switch (to Traditional Chinese); the console has a single page and no way back to another app.",
+			"patch": "upstream/patches/src/components/layout/AppSidebar.tsx.diff"
+		},
+		{
+			"local": "src/components/layout/AppLayout.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/layout/AppLayout.tsx",
+			"sha256": "adf319d0e934c47d7f97a88065b21d0b295e1231e152137a6610f9e1055b269e",
+			"status": "patched",
+			"reason": "Render the selected page as children instead of a router outlet; the console has no URL routes.",
+			"patch": "upstream/patches/src/components/layout/AppLayout.tsx.diff"
+		},
+		{
+			"local": "src/vite-env.d.ts",
+			"upstream": "examples/web_ui/frontend/src/vite-env.d.ts",
+			"sha256": "8660d3513ea792c92da1a803056cd567fdb1eced8cab1f101c8c59ca8312d22b",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/assets/images/agentscope_mono.svg",
+			"upstream": "examples/web_ui/frontend/src/assets/images/agentscope_mono.svg",
+			"sha256": "f4cc7fd68c057d21faa0e43a44052fcdca338442ce227901a843b71e15944473",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/api/types.ts",
+			"upstream": "examples/web_ui/frontend/src/api/types.ts",
+			"sha256": "8aee3e4199cc1416e6e68d453c4a04a1b0646d78a41ad5c1e9a297b45c96b495",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/api/index.ts",
+			"upstream": "examples/web_ui/frontend/src/api/index.ts",
+			"sha256": "3364f0335b2f76049feef40efe6f993e9baf4383b486501d7b2bb789cd40ce90",
+			"status": "patched",
+			"reason": "Export the type definitions only; no native API client is compiled into the console.",
+			"patch": "upstream/patches/src/api/index.ts.diff"
+		},
+		{
+			"local": null,
+			"upstream": "examples/web_ui/frontend/src/components/panel/PanelDock.tsx",
+			"sha256": "0262c996d1a709b200b753b05d6631d7567e1889ef41073a01a37190a4546ea3",
+			"status": "reference",
+			"reason": "Class-token source only; not compiled."
+		},
+		{
+			"local": null,
+			"upstream": "examples/web_ui/frontend/src/components/panel/PanelEmpty.tsx",
+			"sha256": "486665261e91cb7e5851e2c42096d83e25383ac36df8d1266364e87cf63e7afc",
+			"status": "reference",
+			"reason": "Class-token source only; not compiled."
+		},
+		{
+			"local": null,
+			"upstream": "examples/web_ui/frontend/src/components/panel/PermissionPanel.tsx",
+			"sha256": "2df68e9846450752a5f7c5fdededacb162b499c09f0c27fa836669d65b88c788",
+			"status": "reference",
+			"reason": "Class-token source only; not compiled."
+		},
+		{
+			"local": null,
+			"upstream": "examples/web_ui/frontend/src/components/panel/TaskPanel.tsx",
+			"sha256": "5e2d07660827b9df3b49f858e7eb412995933cb559078c16168c3305a268c415",
+			"status": "reference",
+			"reason": "Class-token source only; not compiled."
+		},
+		{
+			"local": null,
+			"upstream": "examples/web_ui/frontend/src/components/panel/TeamPanel.tsx",
+			"sha256": "be7238aa8208a335f3567f30c3e703268d998767e0f260ce855068bf1eb8877f",
+			"status": "reference",
+			"reason": "Class-token source only; not compiled."
+		},
+		{
+			"local": null,
+			"upstream": "examples/web_ui/frontend/src/components/select/AgentSelect.tsx",
+			"sha256": "04a73db1c877ab570960d06d1eea6afb5186814fb6c4d217de00560f6c0ef527",
+			"status": "reference",
+			"reason": "Class-token source only; not compiled."
+		},
+		{
+			"local": null,
+			"upstream": "examples/web_ui/frontend/src/components/dialog/EditAgentDialog.tsx",
+			"sha256": "1f8743ac80437a2cd2d51c91b0fc6d110d0575ce80066e95f5ecd9ad9bdef6c2",
+			"status": "reference",
+			"reason": "Class-token source only; not compiled."
+		},
+		{
+			"local": null,
+			"upstream": "examples/web_ui/frontend/src/pages/credential/index.tsx",
+			"sha256": "f6d7cdc27e7969c214fb2b061339263163019377c0235497962b5de77c2a9824",
+			"status": "reference",
+			"reason": "Class-token source only; not compiled."
+		},
+		{
+			"local": "src/components/ui/dropdown-menu.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/ui/dropdown-menu.tsx",
+			"sha256": "597fdf5cb84c7e4363771b877bf9323d8b8e562cd318be74d5e0b0d6a9cf1945",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/components/ui/resizable.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/ui/resizable.tsx",
+			"sha256": "03fdb94659eea0afce78c745c31c43662f3708df8468ed35b064624ae7b8c2b1",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/components/ui/dialog.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/ui/dialog.tsx",
+			"sha256": "07cf450ff04d1c63287d8481a666342a80195f5f36369003481c09884f7d6dcf",
+			"status": "unmodified"
+		},
+		{
+			"local": "src/components/ui/marker.tsx",
+			"upstream": "examples/web_ui/frontend/src/components/ui/marker.tsx",
+			"sha256": "7d777dcae60f046ecf6f298da7647e7399ee4eaeda076fedc31c548dcb34432c",
+			"status": "unmodified"
+		},
+		{
+			"local": null,
+			"upstream": "examples/web_ui/frontend/src/App.tsx",
+			"sha256": "739d9a83cfff3da0194130dc4eaa1a618e0029aae90ed1ff281c4dd7b9caefdf",
+			"status": "reference",
+			"reason": "Class-token source only; not compiled."
+		},
+		{
+			"local": null,
+			"upstream": "examples/web_ui/frontend/src/components/ui/message-scroller.tsx",
+			"sha256": "72fb06c79a03187aea0e2e2b0cde00d5f9fd38e4d605f47695ba3b7c36fe973a",
+			"status": "reference",
+			"reason": "Class-token source only; not compiled."
+		},
+		{
+			"local": null,
+			"upstream": "examples/web_ui/frontend/src/components/ui/spinner.tsx",
+			"sha256": "b039faedefa34a6181387fc0552a7308ed0eaa1422d9c55874f7f4c9ece6759b",
+			"status": "reference",
+			"reason": "Class-token source only; not compiled."
+		},
+		{
+			"local": null,
+			"upstream": "examples/web_ui/frontend/src/components/error/RouteError.tsx",
+			"sha256": "036e14c7e41a034c02c5b11bbe7e50659ad3f5aa00167f26f9caa2c08d519e0f",
+			"status": "reference",
+			"reason": "Class-token source only; not compiled."
+		}
+	]
+}

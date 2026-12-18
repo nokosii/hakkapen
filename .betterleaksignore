@@ -1,0 +1,2 @@
+# Upstream AgentScope docstring example (a placeholder MongoDB URI) inside the vendored source archive; not a secret.
+service/vendor/agentscope-2.0.8+morari.1.tar.gz!agentscope-2.0.8+morari.1/src/agentscope/rag/_vdb/_mongodb.py:generic-credential-uri:52

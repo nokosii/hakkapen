@@ -1,0 +1,577 @@
+===================================================================
+--- a/examples/web_ui/frontend/src/components/chat/ASMessageBubble.tsx	examples/web_ui/frontend/src/components/chat/ASMessageBubble.tsx
++++ b/console/src/components/chat/ASMessageBubble.tsx	src/components/chat/ASMessageBubble.tsx
+@@ -4,26 +4,24 @@
+ 	DataBlock,
+ 	Msg,
+ 	TextBlock,
+ 	ThinkingBlock,
+-	ToolCallBlock,
+ 	ToolResultBlock,
+ } from '@agentscope-ai/agentscope/message';
+ import {
+ 	ArrowDown,
+ 	ArrowUp,
+ 	Check,
+ 	CheckCircle,
+ 	ChevronRight,
+-	CirclePlay,
+ 	Copy,
++	FileImage,
+ 	FileText,
+ 	FileVideo2,
+-	Loader2,
+ 	TriangleAlert,
+ } from 'lucide-react';
+ import * as mime from 'mime-types';
+-import { memo, useEffect, useRef, useState } from 'react';
++import { memo, useState } from 'react';
+ 
+ import { renderToolCall } from './tool-renderers';
+ import { countDiffStats, DiffStats, getResultDiff } from './tool-renderers/_shared';
+ import type { TFunction, ToolCallWithResult } from './tool-renderers/types';
+@@ -45,12 +43,13 @@
+ 	CollapsibleContent,
+ 	CollapsibleTrigger,
+ } from '@/components/ui/collapsible.tsx';
+ import { Message, MessageFooter, MessageContent } from '@/components/ui/message';
+-import { useAudioBlock, useReplayController } from '@/context/AudioContext';
++import { RawView } from '@/console/Facts';
++import { elapsed } from '@/console/format';
+ import { useTranslation } from '@/i18n/useI18n';
+ import { cn } from '@/lib/utils';
+-import { copyToClipboard, formatNumber, formatTime } from '@/utils/common';
++import { copyToClipboard, formatNumber } from '@/utils/common';
+ import 'streamdown/styles.css';
+ 
+ /**
+  * A run of *consecutive* tool calls (of any name) collapsed into a single
+@@ -80,20 +79,22 @@
+  */
+ function groupToolCalls(content: ContentBlock[]): ExtendedContentBlock[] {
+ 	// Pass 1: pair calls ↔ results by id; remember non-tool blocks in order.
+ 	const callMap = new Map<string, ToolCallWithResult>();
+-	const orphanResults: ToolResultBlock[] = [];
+-	const ordering: Array<{ type: 'tool'; id: string } | { type: 'other'; block: ContentBlock }> =
+-		[];
++	const ordering: Array<
++		| { type: 'tool'; id: string }
++		| { type: 'other'; block: ContentBlock }
++		| { type: 'orphan'; block: ToolResultBlock }
++	> = [];
+ 
+ 	for (const block of content) {
+ 		if (block.type === 'tool_call') {
+ 			callMap.set(block.id, { call: block });
+ 			ordering.push({ type: 'tool', id: block.id });
+ 		} else if (block.type === 'tool_result') {
+ 			const matching = callMap.get(block.id);
+ 			if (matching) matching.result = block;
+-			else orphanResults.push(block);
++			else ordering.push({ type: 'orphan', block });
+ 		} else {
+ 			ordering.push({ type: 'other', block });
+ 		}
+ 	}
+@@ -110,191 +111,40 @@
+ 	for (const item of ordering) {
+ 		if (item.type === 'other') {
+ 			flush();
+ 			result.push(item.block);
++		} else if (item.type === 'orphan') {
++			// Orphan result (no matching call): its own group, kept at its stored position.
++			flush();
++			const block = item.block;
++			result.push({
++				type: 'tool_call_group',
++				calls: [
++					{
++						call: {
++							type: 'tool_call',
++							id: block.id,
++							name: block.name,
++							input: '',
++							state: 'finished' as const,
++							created_at: block.created_at,
++							finished_at: block.finished_at,
++						},
++						result: block,
++					},
++				],
++			});
+ 		} else {
+ 			const entry = callMap.get(item.id);
+ 			if (entry) current.push(entry);
+ 		}
+ 	}
+ 	flush();
+ 
+-	// Orphan results (no matching call) — surface each as its own group.
+-	for (const block of orphanResults) {
+-		result.push({
+-			type: 'tool_call_group',
+-			calls: [
+-				{
+-					call: {
+-						type: 'tool_call',
+-						id: block.id,
+-						name: block.name,
+-						input: '',
+-						state: 'finished' as const,
+-						created_at: block.created_at,
+-						finished_at: block.finished_at,
+-					},
+-					result: block,
+-				},
+-			],
+-		});
+-	}
+-
+ 	return result;
+ }
+ 
+-const AUDIO_WAVE_LINES: Array<{ x: number; y1: number; y2: number }> = [
+-	{ x: 2, y1: 10, y2: 13 },
+-	{ x: 6, y1: 6, y2: 17 },
+-	{ x: 10, y1: 3, y2: 21 },
+-	{ x: 14, y1: 8, y2: 15 },
+-	{ x: 18, y1: 5, y2: 18 },
+-	{ x: 22, y1: 10, y2: 13 },
+-];
+-
+-function AudioWave({ isPlaying = true, className }: { isPlaying?: boolean; className?: string }) {
+-	return (
+-		<>
+-			{isPlaying && (
+-				<style>{`
+-					@keyframes audioWave {
+-						0%, 100% { transform: scaleY(1); }
+-						50%      { transform: scaleY(0.3); }
+-					}
+-				`}</style>
+-			)}
+-			<svg
+-				xmlns="http://www.w3.org/2000/svg"
+-				width="24"
+-				height="24"
+-				viewBox="0 0 24 24"
+-				fill="none"
+-				stroke="currentColor"
+-				strokeWidth={2}
+-				strokeLinecap="round"
+-				strokeLinejoin="round"
+-				className={className}
+-			>
+-				{AUDIO_WAVE_LINES.map(({ x, y1, y2 }, i) => (
+-					<line
+-						key={x}
+-						x1={x}
+-						x2={x}
+-						y1={y1}
+-						y2={y2}
+-						style={{
+-							transformOrigin: `${x}px 12px`,
+-							animation: isPlaying
+-								? `audioWave 0.8s ease-in-out ${i * 0.12}s infinite`
+-								: 'none',
+-						}}
+-					/>
+-				))}
+-			</svg>
+-		</>
+-	);
+-}
+-
+ /**
+- * Inline audio control rendered *inside* the time/usage Badge so the play
+- * icon visually merges into the same chip rather than floating as its own
+- * pill.
+- */
+-function AudioInlineControl({ block }: { block: DataBlock }) {
+-	const { t } = useTranslation();
+-	const audioState = useAudioBlock(block.id);
+-	const replayController = useReplayController();
+-	const audioRef = useRef<HTMLAudioElement | null>(null);
+-	const [isPlaying, setIsPlaying] = useState(false);
+-
+-	const isStreaming = audioState?.status === 'streaming';
+-
+-	// Don't build the giant base64 data URL while bytes are still streaming —
+-	// it would re-allocate on every DATA_BLOCK_DELTA. Live playback during
+-	// that window is handled by the manager's WavStreamPlayer; we only need
+-	// `src` for replay after the stream ends (or for historical messages).
+-	let src: string | null = null;
+-	if (!isStreaming) {
+-		if (audioState?.url) {
+-			src = audioState.url;
+-		} else if (block.source.type === 'url') {
+-			src = block.source.url;
+-		} else if (block.source.type === 'base64' && block.source.data) {
+-			src = `data:${block.source.media_type};base64,${block.source.data}`;
+-		}
+-	}
+-
+-	// Reset the hidden <audio> when the source URL changes (e.g. streaming
+-	// just transitioned to a Blob URL). Without an explicit load() some
+-	// browsers keep the previous (or empty) source bound to the element.
+-	useEffect(() => {
+-		const el = audioRef.current;
+-		if (!el || !src) return;
+-		setIsPlaying(false);
+-		el.load();
+-	}, [src]);
+-
+-	// Pause when a newer reply interrupts this block's playback.
+-	const interruptCount = audioState?.interruptCount ?? 0;
+-	useEffect(() => {
+-		if (interruptCount === 0) return;
+-		const el = audioRef.current;
+-		if (el && !el.paused) {
+-			el.pause();
+-		}
+-	}, [interruptCount]);
+-
+-	if (isStreaming) {
+-		return <AudioWave isPlaying className="ml-1" />;
+-	}
+-
+-	if (!src) return null;
+-
+-	const toggle = async () => {
+-		const el = audioRef.current;
+-		if (!el) return;
+-		if (el.paused) {
+-			replayController?.play(el);
+-			try {
+-				await el.play();
+-			} catch (err) {
+-				console.error('Audio playback failed', err);
+-			}
+-		} else {
+-			el.pause();
+-			replayController?.stop();
+-		}
+-	};
+-
+-	return (
+-		<>
+-			<button
+-				type="button"
+-				onClick={toggle}
+-				aria-label={
+-					isPlaying ? t('messageBubble.pauseAudio') : t('messageBubble.playAudio')
+-				}
+-				className="ml-1 inline-flex cursor-pointer items-center transition-opacity hover:opacity-70"
+-			>
+-				{isPlaying ? (
+-					<AudioWave isPlaying className="size-3" />
+-				) : (
+-					<CirclePlay className="size-3" />
+-				)}
+-			</button>
+-			<audio
+-				ref={audioRef}
+-				src={src}
+-				preload="auto"
+-				onPlay={() => setIsPlaying(true)}
+-				onPause={() => setIsPlaying(false)}
+-				onEnded={() => setIsPlaying(false)}
+-			/>
+-		</>
+-	);
+-}
+-
+-/**
+  * Copies the message's text to the clipboard, flipping to a check mark
+  * for a moment so the click has visible feedback. Hidden until the
+  * message is hovered on pointer devices; always visible on touch.
+  */
+@@ -389,14 +239,8 @@
+ }
+ 
+ interface MessageBubbleProps {
+ 	message: Msg;
+-	onUserConfirm: (
+-		toolCallBlock: ToolCallBlock,
+-		confirm: boolean,
+-		replyId: string,
+-		rules?: ToolCallBlock['suggested_rules'],
+-	) => void;
+ }
+ 
+ /**
+  * A message bubble component that displays a chat message.
+@@ -419,28 +263,12 @@
+ 	const isUser = message.role === 'user';
+ 	const { t } = useTranslation();
+ 
+ 	const isRunning = !message.finished_at;
+-	const hasUsage =
+-		!!message.usage &&
+-		((message.usage.input_tokens ?? 0) > 0 || (message.usage.output_tokens ?? 0) > 0);
++	// Each count is shown on its own: a missing, null or 0 count has no arrow.
++	const inputTokens = message.usage?.input_tokens ?? 0;
++	const outputTokens = message.usage?.output_tokens ?? 0;
+ 
+-	// Tick once per second while running so the elapsed time updates live.
+-	const [now, setNow] = useState(() => Date.now());
+-	useEffect(() => {
+-		if (!isRunning) return;
+-		const id = setInterval(() => setNow(Date.now()), 1000);
+-		return () => clearInterval(id);
+-	}, [isRunning]);
+-
+-	// Audio data blocks are rendered in the footer;
+-	// For role="user" messages, the data blocks are rendered as attachments in the
+-	// footer, while for role="assistant" messages, the data is rendered in its
+-	// original position
+-	const audioBlocks = message.content.filter(
+-		(b): b is DataBlock => b.type === 'data' && b.source.media_type.split('/')[0] === 'audio',
+-	);
+-
+ 	const blocks = groupToolCalls(message.content);
+ 
+ 	// What the copy button hands over — the prose of the message, without
+ 	// the tool calls and attachments around it.
+@@ -448,12 +276,20 @@
+ 		.filter((b): b is TextBlock => b.type === 'text')
+ 		.map((b) => b.text)
+ 		.join('\n\n');
+ 
+-	const startMs = new Date(message.created_at).getTime();
+-	const endMs = isRunning ? now : new Date(message.finished_at!).getTime();
+-	const elapsedSeconds = Math.max(0, (endMs - startMs) / 1000);
+-	const elapsedText = formatTime(elapsedSeconds);
++	// Stored history is static: an unfinished reply shows no duration rather
++	// than a clock counting from its start.
++	const elapsedText = isRunning
++		? null
++		: elapsed(
++				Math.max(
++					0,
++					(new Date(message.finished_at!).getTime() -
++						new Date(message.created_at).getTime()) /
++						1000,
++				),
++			);
+ 
+ 	return (
+ 		<Message align={isUser ? 'end' : 'start'} data-role={message.role}>
+ 			<MessageContent>
+@@ -488,40 +324,32 @@
+ 							<ASBlock block={block} key={index} />
+ 						))}
+ 				</AttachmentGroup>
+ 				{message.role === 'user' ? (
+-					plainText && (
+-						<MessageFooter>
+-							<CopyButton text={plainText} />
+-						</MessageFooter>
+-					)
++					<MessageFooter className="flex-wrap gap-y-1">
++						<span className="text-xs text-muted-foreground font-mono break-all">{message.id}</span>
++						{plainText && <CopyButton text={plainText} />}
++					</MessageFooter>
+ 				) : (
+-					<MessageFooter className="gap-1 font-mono">
+-						<Badge
+-							variant="secondary"
+-							aria-label={isRunning ? t('messageBubble.running') : undefined}
+-						>
+-							{isRunning ? (
+-								<Loader2 data-icon="inline-start" className="animate-spin" />
+-							) : (
+-								<CheckCircle data-icon="inline-start" />
++					<MessageFooter className="gap-1 font-mono flex-wrap">
++						<span className="text-xs text-muted-foreground font-mono break-all">{message.id}</span>
++						<Badge variant="secondary">
++							{!isRunning && <CheckCircle data-icon="inline-start" />}
++							{elapsedText && (
++								<span className="tabular-nums tracking-tighter">{elapsedText}</span>
+ 							)}
+-							<span className="tabular-nums tracking-tighter">{elapsedText}</span>
+-							{hasUsage && (
++							{inputTokens > 0 && (
+ 								<>
+ 									<ArrowUp data-icon="inline-start" className="ml-1" />
+-									<span className="tabular-nums">
+-										{formatNumber(message.usage?.input_tokens ?? 0)}
+-									</span>
++									<span className="tabular-nums">{formatNumber(inputTokens)}</span>
++								</>
++							)}
++							{outputTokens > 0 && (
++								<>
+ 									<ArrowDown data-icon="inline-start" className="ml-1" />
+-									<span className="tabular-nums">
+-										{formatNumber(message.usage?.output_tokens ?? 0)}
+-									</span>
++									<span className="tabular-nums">{formatNumber(outputTokens)}</span>
+ 								</>
+ 							)}
+-							{audioBlocks.map((block) => (
+-								<AudioInlineControl key={block.id} block={block} />
+-							))}
+ 						</Badge>
+ 						{plainText && <CopyButton text={plainText} />}
+ 					</MessageFooter>
+ 				)}
+@@ -539,51 +367,49 @@
+  */
+ export const ASMessageBubble = memo(ASMessageBubbleComponent);
+ 
+ /**
+- * A thinking block with a live-ticking "thinking for Xs" header. Kept as its
+- * own component so only thinking blocks pay for the per-second timer.
++ * A thinking block with a static "thinking for Xs" header, computed from the
++ * stored timestamps; an unfinished block shows no duration.
+  */
+ function ThinkingBlockView({ block }: { block: ThinkingBlock }) {
+ 	const { t } = useTranslation();
+ 	const isRunning = !block.finished_at;
+ 
+-	// Tick once per second while running so the elapsed time updates live.
+-	const [now, setNow] = useState(() => Date.now());
+-	useEffect(() => {
+-		if (!isRunning) return;
+-		const id = setInterval(() => setNow(Date.now()), 1000);
+-		return () => clearInterval(id);
+-	}, [isRunning]);
+-
+-	const startMs = new Date(block.created_at).getTime();
+-	const endMs = isRunning ? now : new Date(block.finished_at!).getTime();
+-	const elapsedSeconds = Math.max(0, (endMs - startMs) / 1000);
+-	const elapsedText = formatTime(elapsedSeconds);
++	// A finished block that took 0.04s reads "0.0s": only an unfinished one has no duration.
++	const elapsedText = isRunning
++		? null
++		: elapsed(
++				Math.max(
++					0,
++					(new Date(block.finished_at!).getTime() - new Date(block.created_at).getTime()) /
++						1000,
++				),
++			);
+ 	return (
+ 		<Collapsible>
+ 			<CollapsibleTrigger asChild>
+-				<div
++				<button
++					type="button"
+ 					className={cn(
+ 						'group w-full flex items-center gap-2 text-left text-sm text-muted-foreground cursor-pointer',
+-						isRunning && 'shimmer',
+ 					)}
+ 				>
+ 					<span>
+ 						{t(
+-							elapsedText === '0s'
++							elapsedText === null
+ 								? 'messageBubble.thinking'
+ 								: 'messageBubble.thinkingFor',
+ 							{ duration: elapsedText },
+ 						)}
+ 					</span>
+ 					<ChevronRight className="hidden group-hover:flex group-data-[state=open]:flex size-3 shrink-0 transition-transform group-data-[state=open]:rotate-90" />
+-				</div>
++				</button>
+ 			</CollapsibleTrigger>
+ 			<CollapsibleContent asChild>
+ 				<Markdown
+ 					animated
+-					isAnimating={isRunning}
++					isAnimating={false}
+ 					className="text-muted-foreground bg-muted p-2 rounded text-sm"
+ 				>
+ 					{block.thinking}
+ 				</Markdown>
+@@ -601,25 +427,20 @@
+ 
+ 	switch (block.type) {
+ 		case 'text':
+ 			return (
+-				<Markdown animated isAnimating={!block.finished_at} {...props}>
++				<Markdown animated isAnimating={false} {...props}>
+ 					{block.text}
+ 				</Markdown>
+ 			);
+ 		case 'data': {
+ 			const dataType = block.source.media_type.split('/')[0];
+-			if (dataType === 'audio') return null;
+-			const data =
+-				block.source.type === 'url'
+-					? block.source.url
+-					: `data:${block.source.media_type};base64,${block.source.data}`;
+ 			switch (dataType) {
+ 				case 'image':
+ 					return (
+ 						<Attachment>
+-							<AttachmentMedia variant={'image'}>
+-								<img src={data} alt={block.name || 'Uploaded image'} />
++							<AttachmentMedia variant={'icon'}>
++								<FileImage />
+ 							</AttachmentMedia>
+ 							<AttachmentContent>
+ 								<AttachmentTitle>{block.name}</AttachmentTitle>
+ 								<AttachmentDescription>
+@@ -710,17 +531,17 @@
+ 					: block.hint;
+ 			return (
+ 				<Collapsible>
+ 					<CollapsibleTrigger asChild>
+-						<div
++						<button
++							type="button"
+ 							className={cn(
+-								'group w-full flex gap-2 items-center text-sm text-muted-foreground cursor-pointer hover:text-primary',
+-								!block.finished_at && 'shimmer',
++								'group w-full flex gap-2 items-center text-left text-sm text-muted-foreground cursor-pointer hover:text-primary',
+ 							)}
+ 						>
+ 							<span>{hintLabel + (hintSublabel ? ` - ${hintSublabel}` : '')}</span>
+ 							<ChevronRight className="size-3 shrink-0 transition-transform group-data-[state=open]:rotate-90" />
+-						</div>
++						</button>
+ 					</CollapsibleTrigger>
+ 					<CollapsibleContent className="bg-muted p-2 rounded text-sm">
+ 						{items.map((item, index) => (
+ 							<ASBlock block={item} key={index} />
+@@ -730,24 +551,21 @@
+ 			);
+ 		}
+ 		case 'tool_call_group': {
+ 			const { title, insertions, deletions } = summarizeToolGroup(block.calls, t);
+-			const hasRunningCall = block.calls.some(
+-				(c) => !c.result || c.result.state === 'running',
+-			);
+ 			return (
+ 				<Collapsible defaultOpen={false}>
+ 					<CollapsibleTrigger asChild>
+-						<div
++						<button
++							type="button"
+ 							className={cn(
+-								'group w-full flex gap-2 items-center text-sm text-muted-foreground cursor-pointer hover:text-primary',
+-								hasRunningCall && 'shimmer',
++								'group w-full flex gap-2 items-center text-left text-sm text-muted-foreground cursor-pointer hover:text-primary',
+ 							)}
+ 						>
+ 							<span>{title}</span>
+ 							<ChevronRight className="size-3 shrink-0 transition-transform group-data-[state=open]:rotate-90" />
+ 							<DiffStats insertions={insertions} deletions={deletions} />
+-						</div>
++						</button>
+ 					</CollapsibleTrigger>
+ 					<CollapsibleContent className="flex flex-col w-full gap-y-1 bg-muted p-2 rounded text-sm text-muted-foreground">
+ 						{block.calls.map((pair) => renderToolCall(pair, t))}
+ 					</CollapsibleContent>
+@@ -755,7 +573,8 @@
+ 			);
+ 		}
+ 
+ 		default:
+-			return null;
++			// Stored block types without a renderer stay visible as inert raw data.
++			return <RawView value={block} />;
+ 	}
+ }

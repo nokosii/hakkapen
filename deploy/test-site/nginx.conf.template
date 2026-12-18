@@ -1,0 +1,296 @@
+# Front nginx of the V2 test site: the one HTTPS entry (container port ${ENTRY_PORT}, published as the same
+# number). Rendered by nginx-start.sh (only the ${...} names it lists are replaced).
+#
+# Port ${ENTRY_PORT} carries two protocols, told apart by the first bytes of each connection:
+#   - TLS (a browser's HTTPS, or the outer proxy)  -> the HTTPS server below, which routes by path;
+#   - anything else (LiveKit ICE/TCP media)         -> LiveKit's TCP media port.
+# So plain http:// on this port is not served; use https://.
+#
+# The login (#19, login-guard skill):
+#   1. Taiwan only, decided here at server level from the one real client address: the TCP peer (carried
+#      to the HTTPS server by the PROXY protocol), or, when the peer is a trusted outer proxy, the last
+#      address of its X-Forwarded-For. This host's own connections (SSH tunnel, local tests) are exempt,
+#      and so are client addresses in LAN_CLIENTS (the home network).
+#      The list is geoip/tw-networks.conf (geoip-update.sh); site.sh up creates it empty when missing, and
+#      an empty list lets only this host in (fail closed).
+#      Not country-limited (decision V2-APITW): the public API /api/v2/ (except its administrator reads
+#      /api/v2/admin/) and LiveKit (/rtc signalling, ICE/TCP
+#      on this port, UDP on the next): integrators' servers anywhere call them with API keys or user
+#      tokens, and their users' browsers join voice rooms with a voice pass.
+#   2. Every page and data route of the test front end, the console and the API docs asks the guard first
+#      (auth_request); /guard/ itself, the public API (own keys and tokens), /health and /rtc do not.
+worker_processes 2;
+error_log /dev/stderr warn;
+pid /tmp/nginx.pid;
+events { worker_connections 1024; }
+
+stream {
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    # TLS goes on to the HTTPS server; other bytes are LiveKit ICE/TCP media, from anywhere (V2-APITW):
+    # LiveKit answers only ICE checks carrying a valid voice pass's credentials.
+    map $ssl_preread_protocol $entry_upstream {
+        ""          127.0.0.1:8445;
+        default     127.0.0.1:8443;
+    }
+    server {
+        listen ${ENTRY_PORT};
+        ssl_preread on;
+        preread_timeout 10s;
+        proxy_protocol on;
+        proxy_pass $entry_upstream;
+        proxy_timeout 1h;
+    }
+    # ICE/TCP: drop the PROXY header again; LiveKit speaks only RFC 4571.
+    server {
+        listen 127.0.0.1:8445 proxy_protocol;
+        proxy_pass livekit:${ENTRY_PORT};
+        proxy_timeout 1h;
+    }
+}
+
+http {
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+    charset utf-8;
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    server_tokens off;
+    absolute_redirect off;
+    client_max_body_size 2m;
+    map $http_upgrade $connection_upgrade { default upgrade; '' close; }
+
+    # $remote_addr = the TCP peer of the entry, from the stream hop's PROXY protocol header.
+    set_real_ip_from 127.0.0.1;
+    real_ip_header proxy_protocol;
+
+    geo $remote_addr $guard_proxy { default 0; include /etc/nginx/guard/trusted-proxies.conf; }
+    geo $remote_addr $guard_local { default 0; include /etc/nginx/guard/local-peers.conf; }
+    # The outer proxy's own view of the client is the last address it added; a non-address there is
+    # not used (the request is then refused as having no Taiwan address).
+    map $http_x_forwarded_for $guard_forwarded_last {
+        default "";
+        "~(?:^|,)\s*(?<last>[0-9A-Fa-f.:]+)\s*$" $last;
+    }
+    map $guard_proxy $guard_client {
+        1       $guard_forwarded_last;
+        default $remote_addr;
+    }
+    geo $guard_client $guard_tw { default 0; include /etc/nginx/geoip/tw-networks.conf; }
+    # The home network (LAN_CLIENTS), directly or through the outer proxy, like Taiwan.
+    geo $guard_client $guard_lan { default 0; include /etc/nginx/guard/lan-clients.conf; }
+    map "$guard_proxy$guard_local:$guard_tw$guard_lan" $guard_allowed {
+        default 0;
+        "~^01:" 1;
+        "~:1.$" 1;
+        "~:.1$" 1;
+    }
+    # The check runs again on the internal redirect to an error page: let that one through.
+    # Refused: a non-Taiwan address, except on the public API and LiveKit signalling (V2-APITW) and on the
+    # error pages themselves. $uri is already normalised ("/api/v2/../docs" is "/docs"). The administrator
+    # reads (/api/v2/admin/, every user's conversations) are no integrator's: they stay Taiwan only (the
+    # console reads them inside the network, not through here). First match wins.
+    map "$guard_allowed:$uri" $guard_refused {
+        volatile;  # evaluated again for the error page's own URI
+        default             0;
+        "~^0:/_errors/"     0;
+        "~^0:/api/v2/admin(/|$)" 1;
+        "~^0:/api/v2/"      0;
+        "~^0:/rtc(/|$)"     0;
+        "~^0:"              1;
+    }
+
+    # HSTS for the real host name only: on localhost it would force HTTPS on every local port of that
+    # browser for a year (an SSH tunnel user's other dev servers). An empty value sends no header.
+    map $host $guard_hsts {
+        default     "max-age=31536000";
+        localhost   "";
+        127.0.0.1   "";
+    }
+
+    log_format entry escape=json '{"ts":"$time_iso8601","client":"$guard_client","peer":"$remote_addr",'
+        '"allowed":"$guard_allowed","device":"$guard_device","method":"$request_method","uri":"$uri",'
+        '"status":$status,"bytes":$body_bytes_sent,"ua":"$http_user_agent"}';
+    access_log /dev/stdout entry;
+
+    server {
+        listen 127.0.0.1:8443 ssl proxy_protocol;
+        http2 on;
+        ssl_certificate     /etc/nginx/tls/site.crt;
+        ssl_certificate_key /etc/nginx/tls/site.key;
+        ssl_protocols TLSv1.2 TLSv1.3;
+        proxy_http_version 1.1;
+        set $guard_device "";
+
+        include /etc/nginx/guard/headers.conf;
+        # Backends' own copies of these are dropped; the ones above go on every response.
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header Strict-Transport-Security;
+        proxy_hide_header X-Powered-By;
+
+        # Taiwan only, for every location (server level: nothing added later can skip it).
+        if ($guard_refused) {
+            return 403;
+        }
+
+        # Fixed short bodies for nginx's own errors (status kept); backends' errors pass as they are. A
+        # location with an error_page of its own inherits none of these, so it includes them again.
+        include /etc/nginx/guard/error-pages.conf;
+        location /_errors/ {
+            internal;
+            alias /etc/nginx/guard/errors/;
+            include /etc/nginx/guard/headers.conf;
+            add_header Cache-Control "no-store" always;
+        }
+        # Not logged in: the guard answers (a page GET goes to the login page, anything else gets 401).
+        location @login_page {
+            set $guard guard:8060;
+            proxy_pass http://$guard/guard/api/denied?kind=page;
+            proxy_method GET;
+            proxy_pass_request_body off;
+            proxy_set_header Content-Length "";
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Forwarded-For $guard_client;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Original-Method $request_method;
+            proxy_set_header X-Original-URI $request_uri;
+            proxy_set_header Connection "";
+        }
+        location @login_data {
+            set $guard guard:8060;
+            proxy_pass http://$guard/guard/api/denied?kind=data;
+            proxy_method GET;
+            proxy_pass_request_body off;
+            proxy_set_header Content-Length "";
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Forwarded-For $guard_client;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header Connection "";
+        }
+
+        # --- the login itself: public -------------------------------------------------------------------
+        location /guard/ {
+            set $guard guard:8060;
+            proxy_pass http://$guard;
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Forwarded-For $guard_client;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header Connection "";
+        }
+        location = /_guard_auth {
+            internal;
+            set $guard guard:8060;
+            proxy_pass http://$guard/guard/api/auth;
+            proxy_pass_request_body off;
+            proxy_set_header Content-Length "";
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Forwarded-For $guard_client;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header Connection "";
+        }
+
+        # --- not behind the login: own credentials, or nothing to hide ----------------------------------
+        # LiveKit signalling (wss://<entry>/rtc...): needs a valid voice pass. Its server API is not routed.
+        location /rtc {
+            set $livekit livekit:7880;
+            proxy_pass http://$livekit;
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-For $guard_client;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            proxy_read_timeout 1h;
+            proxy_send_timeout 1h;
+        }
+        # The public API (API key or user token on every request). Streams are not buffered.
+        location /api/v2/ {
+            set $gateway gateway:8040;
+            proxy_pass http://$gateway;
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-For $guard_client;
+            proxy_set_header Connection "";
+            proxy_buffering off;
+            proxy_cache off;
+            proxy_read_timeout 1h;
+        }
+        location = /health {
+            set $gateway gateway:8040;
+            proxy_pass http://$gateway;
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header Connection "";
+        }
+
+        # --- behind the login --------------------------------------------------------------------------
+        location ~ ^/(docs|openapi\.json)$ {
+            auth_request /_guard_auth;
+            error_page 401 = @login_page;
+            include /etc/nginx/guard/error-pages.conf;
+            set $gateway gateway:8040;
+            proxy_pass http://$gateway;
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-For $guard_client;
+            proxy_set_header Connection "";
+        }
+        location /console/api/ {
+            auth_request /_guard_auth;
+            error_page 401 = @login_data;
+            include /etc/nginx/guard/error-pages.conf;
+            set $console console:8050;
+            proxy_pass http://$console;
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-For $guard_client;
+            proxy_set_header Connection "";
+        }
+        location /console {
+            auth_request /_guard_auth;
+            error_page 401 = @login_page;
+            include /etc/nginx/guard/error-pages.conf;
+            set $console console:8050;
+            proxy_pass http://$console;
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-For $guard_client;
+            proxy_set_header Connection "";
+        }
+        # The guard's "a login ended" hook reaches the test front end inside the network only.
+        location /testui/guard/ {
+            return 404;
+        }
+        # The test front end's data routes (token exchange).
+        location /testui/ {
+            auth_request /_guard_auth;
+            auth_request_set $guard_device $upstream_http_x_guard_device;
+            error_page 401 = @login_data;
+            include /etc/nginx/guard/error-pages.conf;
+            set $testui testui:3000;
+            proxy_pass http://$testui;
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-Host $http_host;
+            proxy_set_header X-Forwarded-For $guard_client;
+            proxy_set_header X-Guard-Device $guard_device;
+            proxy_set_header Connection "";
+        }
+        # Everything else: the test front end's pages and files.
+        location / {
+            auth_request /_guard_auth;
+            auth_request_set $guard_device $upstream_http_x_guard_device;
+            error_page 401 = @login_page;
+            include /etc/nginx/guard/error-pages.conf;
+            set $testui testui:3000;
+            proxy_pass http://$testui;
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-Host $http_host;
+            proxy_set_header X-Forwarded-For $guard_client;
+            proxy_set_header X-Guard-Device $guard_device;
+            proxy_set_header Connection "";
+            proxy_buffering off;
+            proxy_read_timeout 1h;
+        }
+    }
+}

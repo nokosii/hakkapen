@@ -1,0 +1,14 @@
+**/.git
+**/.env
+**/.env.*
+**/.venv
+**/node_modules
+**/.svelte-kit
+**/build
+**/test-results
+**/playwright-report
+**/__pycache__
+**/*.pyc
+**/local-chat.sqlite3*
+**/*_gohakka_raw_translations.json
+**/minted-users.json

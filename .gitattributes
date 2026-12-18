@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.sqlite3 binary
+*.whl binary
+*.tgz binary
+*.gz binary

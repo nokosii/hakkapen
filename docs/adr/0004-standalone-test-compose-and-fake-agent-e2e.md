@@ -1,0 +1,9 @@
+# Standalone test compose files and a deterministic fake-agent integration suite
+
+Each test compose file (`compose.integration.yml`, `compose.e2e.yml`) is standalone. They use no shared base file, `include` or YAML anchors and are never layered on the production `compose.yml`, so each file can be read without hidden inheritance. Revisit this if the repeated configuration grows painful.
+
+The fake-agent suite (`make integration`) runs `tests/integration/fake_agent_server.py`, a fake agent server with canned responses and fake keys, against the Dockerfile `test` stage. The suite in `tests/integration/test_docker_api.py` covers auth, SSE, session continuity and history, and stays free to run and reproducible. Checks against real models and APIs are kept separate, in `tests/e2e/`.
+
+## Amended 2026-11-18 (issue #6)
+
+Tests moved to the three-tier layout (`tests/unit/`, `tests/integration/`, `tests/e2e/`). The fake-agent suite was called "Docker E2E" before; because it uses a fake agent server it is an integration test, so it moved from its own test directory into `tests/integration/` and its compose file, together with the separate PostgreSQL race-test file, became `compose.integration.yml`. The human title-QA stack became the `review` profile of `compose.e2e.yml` (project `hakkagpt_e2e_review`) rather than part of the integration stack, because it must stay up for days, keep its data and publish ports, which the run-and-remove integration stack must not do. Its backend is still the fake agent server built from the `test` stage, since that server exists only there; the review site checks the admin viewer, not the production agent image. The integration stack is started by `make integration` (whole `tests/integration/` runs in one runner container), not by a pytest fixture, so host runs never start containers.

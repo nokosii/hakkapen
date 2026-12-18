@@ -1,0 +1,109 @@
+diff --git a/src/agentscope/app/_execution.py b/src/agentscope/app/_execution.py
+index 3a2fff9..3bfc14e 100644
+--- a/src/agentscope/app/_execution.py
++++ b/src/agentscope/app/_execution.py
+@@ -7,7 +7,7 @@ application's responsibility.
+ from __future__ import annotations
+ 
+ from contextvars import ContextVar
+-from dataclasses import dataclass
++from dataclasses import dataclass, field
+ from enum import StrEnum
+ from typing import Literal, Protocol
+ 
+@@ -84,6 +84,8 @@ class TerminalReceipt:
+     persisted: bool
+     owner_stopped: bool
+     error: str | None = None
++    failure_stage: str | None = None
++    exception: Exception | None = field(default=None, repr=False, compare=False)
+ 
+ 
+ class ExecutionHooks(Protocol):
+@@ -116,3 +118,8 @@ current_run_persisted: ContextVar[bool] = ContextVar(
+ current_run_outcome: ContextVar[Literal["completed", "interrupted", "failed"]] = (
+     ContextVar("agentscope_current_run_outcome", default="completed")
+ )
++
++# Raw exception evidence stays in-process; the owner chooses safe serialization.
++current_run_failure: ContextVar[tuple[str, Exception] | None] = ContextVar(
++    "agentscope_current_run_failure", default=None,
++)
+diff --git a/src/agentscope/app/_service/_chat.py b/src/agentscope/app/_service/_chat.py
+index 0b72f7f..ef002be 100644
+--- a/src/agentscope/app/_service/_chat.py
++++ b/src/agentscope/app/_service/_chat.py
+@@ -41,6 +41,7 @@ from .._execution import (
+     TerminalReceipt,
+     current_run,
+     current_run_outcome,
++    current_run_failure,
+     current_run_persisted,
+ )
+ from ..message_bus import MessageBus, MessageBusKeys
+@@ -362,6 +363,7 @@ class ChatService:
+         token = current_run.set(ref)
+         persisted_token = current_run_persisted.set(False)
+         outcome_token = current_run_outcome.set("completed")
++        failure_token = current_run_failure.set(None)
+         outcome: Literal["completed", "interrupted", "failed"] = "completed"
+         persisted = True
+         error: str | None = None
+@@ -375,6 +377,7 @@ class ChatService:
+             outcome = "failed"
+             persisted = False
+             error = str(e)
++            current_run_failure.set(("run", e))
+             logger.exception(
+                 "ChatService.run failed for user_id=%s session_id=%s "
+                 "agent_id=%s, error=%s",
+@@ -384,6 +387,8 @@ class ChatService:
+                 str(e),
+             )
+         finally:
++            failure = current_run_failure.get()
++            current_run_failure.reset(failure_token)
+             persisted = current_run_persisted.get()
+             current_run_persisted.reset(persisted_token)
+             current_run_outcome.reset(outcome_token)
+@@ -399,6 +404,8 @@ class ChatService:
+                         persisted=persisted,
+                         owner_stopped=True,
+                         error=error,
++                        failure_stage=failure[0] if failure else None,
++                        exception=failure[1] if failure else None,
+                     ),
+                 )
+ 
+@@ -570,6 +577,7 @@ class ChatService:
+             return
+ 
+         current_run_outcome.set("failed")
++        current_run_failure.set(("execution", error))
+ 
+         end_event = ReplyEndEvent(
+             session_id=session_id,
+@@ -690,6 +698,7 @@ class ChatService:
+         error: Exception,
+         team_ctx: "_TeamContext | None" = None,
+         worker_name: str | None = None,
++        failure_stage: str = "setup",
+     ) -> None:
+         """Tell the client about a failure that reached no reply.
+ 
+@@ -726,6 +735,7 @@ class ChatService:
+                 ``agent_id`` when the agent record never loaded.
+         """
+         current_run_outcome.set("failed")
++        current_run_failure.set((failure_stage, error))
+         try:
+             reply_id = _generate_id()
+             start_event = ReplyStartEvent(
+@@ -1502,6 +1512,7 @@ class ChatService:
+                                 e,
+                                 team_ctx,
+                                 worker_name,
++                                failure_stage="pre_reply",
+                             )
+                         else:
+                             await self._close_failed_reply(

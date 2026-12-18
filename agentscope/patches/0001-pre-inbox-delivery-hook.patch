@@ -1,0 +1,381 @@
+diff --git a/src/agentscope/app/__init__.py b/src/agentscope/app/__init__.py
+index c6091044..beb4ba93 100644
+--- a/src/agentscope/app/__init__.py
++++ b/src/agentscope/app/__init__.py
+@@ -4,9 +4,13 @@ components and a configurable FastAPI app factory.
+ """
+ 
+ from ._app import create_app
++from ._delivery import InboxDelivery, InboxDeliveryDecision, InboxDeliveryHook
+ from ._types import SubAgentTemplate
+ 
+ __all__ = [
+     "create_app",
++    "InboxDelivery",
++    "InboxDeliveryDecision",
++    "InboxDeliveryHook",
+     "SubAgentTemplate",
+ ]
+diff --git a/src/agentscope/app/_app.py b/src/agentscope/app/_app.py
+index 4b4d5ea0..c055e68e 100644
+--- a/src/agentscope/app/_app.py
++++ b/src/agentscope/app/_app.py
+@@ -28,6 +28,7 @@ from ._router import (
+ )
+ from ._types import AgentMiddlewareFactory, AgentToolFactory, SubAgentTemplate
+ from .channel import ChannelBase, ChannelTypeRegistry
++from ._delivery import InboxDeliveryHook
+ from .message_bus import MessageBus
+ from .storage import StorageBase
+ from ..agent import Agent
+@@ -95,6 +96,7 @@ def create_app(
+     extra_agent_tools: AgentToolFactory | None = None,
+     custom_subagent_templates: list[SubAgentTemplate] | None = None,
+     custom_agent_cls: Type[Agent] | None = None,
++    inbox_delivery_hook: InboxDeliveryHook | None = None,
+     resource_access_policy: ResourceAccessPolicyBase | None = None,
+     channels: list[Type[ChannelBase]] | None = None,
+     download_secret: str | None = None,
+@@ -293,6 +295,7 @@ def create_app(
+     # Attach shared state that lifespan and dependencies read from app.state
+     app.state.storage = storage
+     app.state.message_bus = message_bus
++    message_bus.set_inbox_delivery_hook(inbox_delivery_hook)
+     workspace_manager.bind_storage(storage)
+     app.state.workspace_manager = workspace_manager
+     app.state.knowledge_base_manager = knowledge_base_manager
+diff --git a/src/agentscope/app/_bus_ops.py b/src/agentscope/app/_bus_ops.py
+index eb7f1e23..e6939ed2 100644
+--- a/src/agentscope/app/_bus_ops.py
++++ b/src/agentscope/app/_bus_ops.py
+@@ -21,6 +21,11 @@ from __future__ import annotations
+ 
+ from typing import TYPE_CHECKING, Literal
+ 
++from ._delivery import (
++    InboxDelivery,
++    InboxDeliveryDecision,
++    InboxDeliverySource,
++)
+ from .message_bus._keys import MessageBusKeys
+ 
+ if TYPE_CHECKING:
+@@ -167,6 +172,8 @@ async def deliver_to_inbox(
+     session_id: str,
+     agent_id: str,
+     payload: dict,
++    delivery_id: str | None = None,
++    source: InboxDeliverySource | None = None,
+ ) -> None:
+     """Push a payload to a session inbox and wake the session if no run
+     is currently consuming it.
+@@ -184,6 +191,29 @@ async def deliver_to_inbox(
+             JSON-serialisable payload, normally a serialised
+             :class:`~agentscope.message.HintBlock`.
+     """
++    hook = bus.get_inbox_delivery_hook()
++    if hook is not None:
++        # A payload id is stable only when the producer retries the same
++        # constructed event. Producers that reconstruct events must supply a
++        # durable event identity explicitly.
++        resolved_id = delivery_id or payload.get("id")
++        if not isinstance(resolved_id, str) or not resolved_id:
++            raise ValueError("pre-inbox delivery hook requires delivery_id")
++        decision = await hook.prepare(
++            InboxDelivery(
++                delivery_id=resolved_id,
++                user_id=user_id,
++                session_id=session_id,
++                agent_id=agent_id,
++                payload=payload,
++                source=source,
++            ),
++        )
++        if decision == InboxDeliveryDecision.DEFERRED:
++            return
++        if decision != InboxDeliveryDecision.DELIVER:
++            raise ValueError(f"unknown inbox delivery decision: {decision!r}")
++
+     async with bus.acquire_lock(
+         MessageBusKeys.inbox_lock(session_id),
+         ttl_secs=MessageBusKeys.INBOX_LOCK_TTL_SECS,
+diff --git a/src/agentscope/app/_delivery.py b/src/agentscope/app/_delivery.py
+new file mode 100644
+index 00000000..2c24c56e
+--- /dev/null
++++ b/src/agentscope/app/_delivery.py
+@@ -0,0 +1,48 @@
++"""Typed pre-inbox result delivery extension point.
++
++This module deliberately owns no retry or durable storage policy.  A hook
++that returns ``DEFERRED`` has already persisted its own acceptance record.
++"""
++from __future__ import annotations
++
++from dataclasses import dataclass
++from enum import Enum
++from typing import Protocol
++
++
++class InboxDeliverySource(str, Enum):
++    """Known producer categories for a result delivered to an inbox."""
++
++    TEAM_SAY = "team_say"
++    SERVICE_FAILURE = "service_failure"
++
++
++@dataclass(frozen=True)
++class InboxDelivery:
++    """One producer-identified inbox delivery before queue/wakeup."""
++
++    delivery_id: str
++    user_id: str
++    session_id: str
++    agent_id: str
++    payload: dict
++    source: InboxDeliverySource | None = None
++
++
++class InboxDeliveryDecision(str, Enum):
++    """Whether native queue/wakeup proceeds for an accepted delivery."""
++
++    DELIVER = "deliver"
++    DEFERRED = "deferred"
++
++
++class InboxDeliveryHook(Protocol):
++    """Accept a delivery before AgentScope mutates the inbox queue.
++
++    ``DEFERRED`` is valid only after the hook durably accepted the supplied
++    producer identity.  Raising leaves producer-specific retry semantics in
++    effect; it does not create one.
++    """
++
++    async def prepare(self, delivery: InboxDelivery) -> InboxDeliveryDecision:
++        """Return the delivery decision or raise before native mutation."""
+diff --git a/src/agentscope/app/_service/_chat.py b/src/agentscope/app/_service/_chat.py
+index cf060a3b..bb5a8a02 100644
+--- a/src/agentscope/app/_service/_chat.py
++++ b/src/agentscope/app/_service/_chat.py
+@@ -28,6 +28,7 @@ from .._bus_ops import (
+     publish_session_event,
+     register_inbox_consumer,
+ )
++from .._delivery import InboxDeliverySource
+ from ..message_bus import MessageBus, MessageBusKeys
+ from ..rag.knowledge_base_manager import KnowledgeBaseManagerBase
+ from ..channel import ChatKind
+@@ -546,6 +547,7 @@ class ChatService:
+                 session_id=team_ctx.leader_session_id,
+                 agent_id=team_ctx.leader_agent_id,
+                 payload=hint.model_dump(mode="json"),
++                source=InboxDeliverySource.SERVICE_FAILURE,
+             )
+         except Exception:  # pylint: disable=broad-except
+             logger.exception(
+diff --git a/src/agentscope/app/_tool/_team_say.py b/src/agentscope/app/_tool/_team_say.py
+index ad2affbe..23183dce 100644
+--- a/src/agentscope/app/_tool/_team_say.py
++++ b/src/agentscope/app/_tool/_team_say.py
+@@ -8,6 +8,7 @@ from pydantic import Field
+ from ._constants import HANDLE_LEN
+ from ._team_tool_base import _TeamToolBase
+ from .._bus_ops import deliver_to_inbox
++from .._delivery import InboxDeliverySource
+ from ..storage._utils import _ensure_team_members, _resolve_team_leader
+ from ...message import HintBlock, TextBlock, ToolResultState
+ from ...tool import ToolChunk, ParamsBase
+@@ -286,6 +287,7 @@ class TeamSay(_TeamToolBase):
+                     session_id=sid,
+                     agent_id=aid,
+                     payload=payload,
++                    source=InboxDeliverySource.TEAM_SAY,
+                 )
+ 
+             count = len(recipients)
+diff --git a/src/agentscope/app/message_bus/_base.py b/src/agentscope/app/message_bus/_base.py
+index 50675f7c..cd989ddf 100644
+--- a/src/agentscope/app/message_bus/_base.py
++++ b/src/agentscope/app/message_bus/_base.py
+@@ -43,12 +43,15 @@ responsibility.
+ from abc import ABC, abstractmethod
+ from collections.abc import AsyncGenerator
+ from contextlib import asynccontextmanager
+-from typing import Any, Callable, Self
++from typing import Any, Callable, Self, TYPE_CHECKING
+ 
+ from typing_extensions import deprecated
+ 
+ from ._keys import MessageBusKeys
+ 
++if TYPE_CHECKING:
++    from .._delivery import InboxDeliveryHook
++
+ 
+ class MessageBus(ABC):  # pylint: disable=too-many-public-methods
+     """Abstract base class for live message transport.
+@@ -58,6 +61,26 @@ class MessageBus(ABC):  # pylint: disable=too-many-public-methods
+     dict payloads. Callers own key naming and payload schemas.
+     """
+ 
++    def set_inbox_delivery_hook(self, hook: "InboxDeliveryHook | None") -> None:
++        """Configure the optional app-level pre-inbox delivery hook.
++
++        The bus only retains the callback; :func:`deliver_to_inbox` invokes it
++        before touching queue or wakeup primitives.
++        """
++        if getattr(self, "_inbox_delivery_hook_configured", False):
++            if hook is not self._inbox_delivery_hook:
++                raise RuntimeError(
++                    "a MessageBus has one app-level inbox delivery hook; "
++                    "use a separate bus for another app",
++                )
++            return
++        self._inbox_delivery_hook = hook
++        self._inbox_delivery_hook_configured = True
++
++    def get_inbox_delivery_hook(self) -> "InboxDeliveryHook | None":
++        """Return the configured pre-inbox hook, if any."""
++        return getattr(self, "_inbox_delivery_hook", None)
++
+     async def __aenter__(self) -> Self:
+         """Open underlying transport resources (connection pools, …).
+ 
+diff --git a/tests/delivery_hook_test.py b/tests/delivery_hook_test.py
+new file mode 100644
+index 00000000..2d898a5c
+--- /dev/null
++++ b/tests/delivery_hook_test.py
+@@ -0,0 +1,132 @@
++"""Diagnostic tests for the proposed pre-inbox delivery hook."""
++import pytest
++
++from agentscope.app import create_app
++from agentscope.app._bus_ops import deliver_to_inbox
++from agentscope.app._delivery import (
++    InboxDelivery,
++    InboxDeliveryDecision,
++    InboxDeliverySource,
++)
++from agentscope.app.message_bus import InMemoryMessageBus, MessageBusKeys
++
++
++class DeferredLedger:
++    """Test-only durable-accept stand-in with an explicit one-time release."""
++
++    def __init__(self) -> None:
++        self.accepted: dict[str, InboxDelivery] = {}
++        self.states: dict[str, str] = {}
++
++    async def prepare(self, delivery: InboxDelivery) -> InboxDeliveryDecision:
++        if self.states.get(delivery.delivery_id) == "releasing":
++            return InboxDeliveryDecision.DELIVER
++        self.accepted[delivery.delivery_id] = delivery
++        self.states.setdefault(delivery.delivery_id, "deferred")
++        return InboxDeliveryDecision.DEFERRED
++
++    async def release(self, bus: InMemoryMessageBus, delivery_id: str) -> bool:
++        if self.states.get(delivery_id) != "deferred":
++            return False
++        delivery = self.accepted[delivery_id]
++        self.states[delivery_id] = "releasing"
++        await deliver_to_inbox(
++            bus,
++            user_id=delivery.user_id,
++            session_id=delivery.session_id,
++            agent_id=delivery.agent_id,
++            payload=delivery.payload,
++            delivery_id=delivery.delivery_id,
++        )
++        self.states[delivery_id] = "released"
++        return True
++
++
++class Workspace:
++    """Enough of the public workspace-manager construction contract here."""
++
++    def bind_storage(self, storage: object) -> None:
++        self.storage = storage
++
++
++@pytest.mark.asyncio
++async def test_default_delivery_keeps_native_queue_and_wakeup_contract() -> None:
++    bus = InMemoryMessageBus()
++
++    await deliver_to_inbox(
++        bus,
++        user_id="u",
++        session_id="leader",
++        agent_id="a",
++        payload={"id": "team-result", "kind": "hint"},
++        source=InboxDeliverySource.TEAM_SAY,
++    )
++
++    inbox = await bus.queue_drain(MessageBusKeys.inbox("leader"))
++    wakeups = await bus.queue_drain(MessageBusKeys.wakeup_queue())
++    assert [payload for _, payload in inbox] == [{"id": "team-result", "kind": "hint"}]
++    assert len(wakeups) == 1
++
++
++@pytest.mark.asyncio
++async def test_create_app_hook_defers_before_queue_push_or_wakeup() -> None:
++    bus = InMemoryMessageBus()
++    ledger = DeferredLedger()
++    app = create_app(
++        storage=None,  # The factory only wires this state for this bus-level test.
++        message_bus=bus,
++        workspace_manager=Workspace(),
++        inbox_delivery_hook=ledger,
++        enable_scheduler=False,
++        enable_channel_worker=False,
++        enable_index_worker=False,
++    )
++    assert app.state.message_bus is bus
++
++    await deliver_to_inbox(
++        bus,
++        user_id="u",
++        session_id="leader",
++        agent_id="a",
++        payload={"id": "failure-event", "kind": "hint"},
++        source=InboxDeliverySource.SERVICE_FAILURE,
++    )
++
++    assert set(ledger.accepted) == {"failure-event"}
++    assert await bus.queue_drain(MessageBusKeys.inbox("leader")) == []
++    assert await bus.queue_drain(MessageBusKeys.wakeup_queue()) == []
++
++    assert await ledger.release(bus, "failure-event") is True
++    assert await ledger.release(bus, "failure-event") is False
++    assert len(await bus.queue_drain(MessageBusKeys.inbox("leader"))) == 1
++
++
++@pytest.mark.asyncio
++async def test_hook_failure_does_not_mutate_native_inbox() -> None:
++    class FailingHook:
++        async def prepare(self, delivery: InboxDelivery) -> InboxDeliveryDecision:
++            raise RuntimeError("ledger unavailable")
++
++    bus = InMemoryMessageBus()
++    bus.set_inbox_delivery_hook(FailingHook())
++
++    with pytest.raises(RuntimeError, match="ledger unavailable"):
++        await deliver_to_inbox(
++            bus,
++            user_id="u",
++            session_id="leader",
++            agent_id="a",
++            payload={"id": "failure-event"},
++            source=InboxDeliverySource.SERVICE_FAILURE,
++        )
++
++    assert await bus.queue_drain(MessageBusKeys.inbox("leader")) == []
++    assert await bus.queue_drain(MessageBusKeys.wakeup_queue()) == []
++
++
++def test_bus_rejects_a_second_app_hook() -> None:
++    bus = InMemoryMessageBus()
++    first = DeferredLedger()
++    bus.set_inbox_delivery_hook(first)
++    with pytest.raises(RuntimeError, match="one app-level"):
++        bus.set_inbox_delivery_hook(DeferredLedger())

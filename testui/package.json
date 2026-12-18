@@ -1,0 +1,30 @@
+{
+	"name": "hakkagpt-v2-testui",
+	"private": true,
+	"version": "0.0.1",
+	"type": "module",
+	"scripts": {
+		"dev": "vite dev",
+		"build": "vite build",
+		"start": "node build",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"test": "svelte-kit sync && bun test src",
+		"e2e": "./e2e/run.sh"
+	},
+	"devDependencies": {
+		"@axe-core/playwright": "4.12.1",
+		"@playwright/test": "1.60.0",
+		"@sveltejs/adapter-node": "5.4.0",
+		"@sveltejs/kit": "2.53.4",
+		"@sveltejs/vite-plugin-svelte": "6.2.4",
+		"@types/bun": "1.3.14",
+		"svelte": "5.53.10",
+		"svelte-check": "4.4.2",
+		"typescript": "5.9.3",
+		"vite": "7.3.1"
+	},
+	"dependencies": {
+		"@aihakkalab/agent-client": "file:vendor/aihakkalab-agent-client-0.1.0.tgz",
+		"livekit-client": "2.23.0"
+	}
+}

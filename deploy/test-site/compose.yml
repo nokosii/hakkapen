@@ -1,0 +1,288 @@
+# The V2 test site on this host (#17): its own containers, network and volumes, never V1's
+# (`hakkagpt`) or Morari's. Run it through ./site.sh (or `make v2-site-up` / `v2-site-down`), which
+# passes the git-ignored env file (default <main checkout>/.env.v2-test) and checks it first.
+#
+# Published (on HAKKAGPT_V2_TEST_BIND, loopback by default):
+#                            <port>/tcp    the HTTPS entry (web, API, LiveKit /rtc and ICE/TCP), default 25400
+#                            <udp port>/udp LiveKit media, default 25401 (HAKKAGPT_V2_TEST_UDP_PORT, else port+1)
+# Everything else stays on the compose network, whose addresses are fixed (HAKKAGPT_V2_TEST_NET, default
+# 10.219.40): the front nginx is .10, and .1 (the docker gateway) is this host's own connections.
+# Behind the login (#19): the guard answers nginx's check before every page; see README.md (Login). The database is hakkagpt_v2_test on the host's
+# PostgreSQL (port 2503, TLS required); recognition and Hakka speech use the host's gohakka-infra.
+name: ${HAKKAGPT_V2_TEST_PROJECT:-hakkagpt-v2-test}
+
+x-python: &python
+  image: ${HAKKAGPT_V2_TEST_PROJECT:-hakkagpt-v2-test}-service:latest
+  environment: &python-env
+    TZ: UTC
+    # The database server accepts only TLS connections (asyncpg and libpq both read this).
+    PGSSLMODE: require
+  extra_hosts:
+    - host.docker.internal:host-gateway
+  restart: unless-stopped
+
+services:
+  migrate:
+    <<: *python
+    build:
+      context: ../..
+      dockerfile: deploy/test-site/service.Dockerfile
+    environment:
+      <<: *python-env
+      HAKKAGPT_V2_DATABASE_URL: ${HAKKAGPT_V2_DATABASE_URL:?}
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+
+  agent-service:
+    <<: *python
+    environment:
+      <<: *python-env
+      HAKKAGPT_INTERNAL_SERVICE_TOKEN: ${HAKKAGPT_INTERNAL_SERVICE_TOKEN:?}
+      HAKKAGPT_SERVICE_DATABASE_URL: ${HAKKAGPT_SERVICE_DATABASE_URL:?}
+      HAKKAGPT_SERVICE_REDIS_URL: redis://redis:6379/0
+      HAKKAGPT_SERVICE_OPENROUTER_API_KEY: ${HAKKAGPT_SERVICE_OPENROUTER_API_KEY:?}
+      GOHAKKA_PRO_API_KEY: ${GOHAKKA_PRO_API_KEY:?}
+      SERPAPI_API_KEY: ${SERPAPI_API_KEY:-}
+      SERPENT_API_KEY: ${SERPENT_API_KEY:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      SEARCH_API_KEY: ${SEARCH_API_KEY:-}
+      SEARCH_API_URL: ${SEARCH_API_URL:-https://api.serpsbot.com/v6/google/organic-search}
+      RAGFLOW_API_KEY: ${RAGFLOW_API_KEY:-}
+      RAGFLOW_MCP_URL: ${RAGFLOW_MCP_URL:-}
+    command: ["python", "-m", "hakka_service", "--host", "0.0.0.0", "--port", "8030"]
+    volumes:
+      - workspaces:/var/lib/hakkagpt-v2/workspaces
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    stop_grace_period: 20s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json,urllib.request as u; assert json.load(u.urlopen('http://127.0.0.1:8030/health', timeout=3))['status'] == 'ok'"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  gateway:
+    <<: *python
+    environment:
+      <<: *python-env
+      HAKKAGPT_INTERNAL_SERVICE_TOKEN: ${HAKKAGPT_INTERNAL_SERVICE_TOKEN:?}
+      HAKKAGPT_GATEWAY_DATABASE_URL: ${HAKKAGPT_GATEWAY_DATABASE_URL:?}
+      HAKKAGPT_GATEWAY_AGENT_SERVICE_URL: http://agent-service:8030
+      HAKKAGPT_GATEWAY_LIVEKIT_URL: http://livekit:7880
+      # What browsers join: the HTTPS entry as the browser reaches it (an SSH tunnel keeps the port).
+      HAKKAGPT_GATEWAY_LIVEKIT_PUBLIC_URL: ${HAKKAGPT_V2_TEST_LIVEKIT_PUBLIC_URL:-wss://localhost:25400}
+      HAKKAGPT_GATEWAY_LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?}
+      HAKKAGPT_GATEWAY_LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?}
+      HAKKAGPT_GATEWAY_VOICE_WORKER_HEALTH_URL: http://voice:8081/
+    command: ["python", "-m", "hakka_gateway", "--host", "0.0.0.0", "--port", "8040"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      agent-service: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8040/health', timeout=8)"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  console:
+    <<: *python
+    environment:
+      TZ: UTC
+      # Empty only while site.sh init has not issued it yet (init runs the gateway before it exists);
+      # site.sh up refuses to start without it.
+      HAKKAGPT_CONSOLE_ADMIN_KEY: ${HAKKAGPT_CONSOLE_ADMIN_KEY:-}
+      HAKKAGPT_CONSOLE_GATEWAY_URL: http://gateway:8040
+      HAKKAGPT_CONSOLE_STATIC_DIR: /app/console
+    command: ["python", "-m", "hakka_console", "--host", "0.0.0.0", "--port", "8050"]
+    depends_on:
+      gateway: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8050/console/', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  voice:
+    build:
+      context: ../..
+      dockerfile: deploy/test-site/voice.Dockerfile
+    image: ${HAKKAGPT_V2_TEST_PROJECT:-hakkagpt-v2-test}-voice:latest
+    environment:
+      TZ: UTC
+      LIVEKIT_URL: ws://livekit:7880
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?}
+      HAKKAGPT_INTERNAL_SERVICE_TOKEN: ${HAKKAGPT_INTERNAL_SERVICE_TOKEN:?}
+      HAKKAGPT_VOICE_AGENT_SERVICE_URL: http://agent-service:8030
+      HAKKAGPT_VOICE_HEALTH_PORT: "8081"
+      XAI_API_KEY: ${XAI_API_KEY:?}
+      XAI_VOICE: ${XAI_VOICE:-eve}
+      GOHAKKA_ASR_URL: ${GOHAKKA_ASR_URL:?}
+      GOHAKKA_ASR_TOKEN: ${GOHAKKA_ASR_TOKEN:?}
+      HAKKAGPT_VOICE_LANGUAGE_ID_CLASSIFIER_DIR: /var/lib/hakkagpt-v2/language-id/classifiers
+      HAKKAGPT_VOICE_LANGUAGE_ID_MODEL_DIR: /var/lib/hakkagpt-v2/language-id/models
+    volumes:
+      # The trained classifiers stay out of Git and the image.
+      - ${HAKKAGPT_V2_TEST_CLASSIFIER_DIR:?}:/var/lib/hakkagpt-v2/language-id/classifiers:ro
+      # The base models are downloaded here on the first start.
+      - voice-models:/var/lib/hakkagpt-v2/language-id/models
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    depends_on:
+      livekit: { condition: service_started }
+      agent-service: { condition: service_started }
+    stop_grace_period: 15s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8081/', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 600s
+    restart: unless-stopped
+
+  livekit:
+    # livekit-server 1.13.11, pinned by digest (as the V2 voice tests).
+    image: livekit/livekit-server@sha256:25cd902de7cacbd5f1f779f6a6ac1eae20ba8f56b0935934ce6b0ab80d1e3d20
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?}: ${LIVEKIT_API_SECRET:?}"
+      # The whole configuration (as livekit.yaml documents it), with this site's ports and address.
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          udp_port: ${HAKKAGPT_V2_TEST_UDP_PORT:-25401}
+          tcp_port: ${HAKKAGPT_V2_TEST_PORT:-25400}
+          use_external_ip: false
+          node_ip: ${HAKKAGPT_V2_TEST_LIVEKIT_NODE_IP:-127.0.0.1}
+        logging:
+          level: info
+    ports:
+      - "${HAKKAGPT_V2_TEST_BIND:-127.0.0.1}:${HAKKAGPT_V2_TEST_UDP_PORT:-25401}:${HAKKAGPT_V2_TEST_UDP_PORT:-25401}/udp"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7880/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  redis:
+    # Redis 7 (alpine), pinned by digest.
+    image: redis:7-alpine@sha256:7b1753b4c5ad8458906c272a8132b8c15f5557b000379eb115fb239706a384b7
+    # Locks and live delivery only; emptying it loses nothing (PostgreSQL is the durable store).
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  guard:
+    <<: *python
+    environment:
+      TZ: UTC
+      HAKKAGPT_GUARD_DATABASE: /var/lib/hakkagpt-v2/guard/guard.db
+      # The one address passkeys work on; elsewhere (e.g. an SSH tunnel) the login offers TOTP only.
+      HAKKAGPT_GUARD_ORIGIN: ${HAKKAGPT_V2_TEST_ORIGIN:-https://localhost:25400}
+      # Only the front nginx (fixed address) connects, and only its X-Forwarded-For is believed.
+      HAKKAGPT_GUARD_ALLOWED_PEERS: "${HAKKAGPT_V2_TEST_NET:-10.219.40}.10, 127.0.0.1"
+      HAKKAGPT_GUARD_TRUSTED_PROXIES: "${HAKKAGPT_V2_TEST_NET:-10.219.40}.10"
+      HAKKAGPT_GUARD_TESTUI_HOOK_URL: http://testui:3000/testui/guard/ended
+      HAKKAGPT_GUARD_TESTUI_HOOK_TOKEN: ${HAKKAGPT_GUARD_HOOK_TOKEN:?}
+    command: ["python", "-m", "hakka_guard", "serve", "--host", "0.0.0.0", "--port", "8060"]
+    volumes:
+      - guard:/var/lib/hakkagpt-v2/guard
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8060/guard/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  testui:
+    build:
+      context: ../..
+      dockerfile: deploy/test-site/testui.Dockerfile
+    image: ${HAKKAGPT_V2_TEST_PROJECT:-hakkagpt-v2-test}-testui:latest
+    environment:
+      TZ: UTC
+      HOST: 0.0.0.0
+      PORT: "3000"
+      HAKKA_TESTUI_GATEWAY_URL: http://gateway:8040
+      HAKKA_TESTUI_API_KEY: ${HAKKA_TESTUI_API_KEY:-}
+      # The front nginx routes /api/v2/ to the gateway itself.
+      HAKKA_TESTUI_PROXY: "0"
+      # Behind the front nginx: the browser's scheme and host come from its headers.
+      PROTOCOL_HEADER: x-forwarded-proto
+      HOST_HEADER: x-forwarded-host
+      # Behind the login: the front nginx names the logged-in device; the guard calls back when a login ends.
+      HAKKA_TESTUI_GUARD: "1"
+      HAKKA_TESTUI_GUARD_HOOK_TOKEN: ${HAKKAGPT_GUARD_HOOK_TOKEN:?}
+      # Which simulated users each login minted tokens for; on disk so a restart still revokes them.
+      HAKKA_TESTUI_LEDGER_FILE: /var/lib/hakkagpt-v2/testui/minted-users.json
+    volumes:
+      - testui-ledger:/var/lib/hakkagpt-v2/testui
+    depends_on:
+      gateway: { condition: service_started }
+    healthcheck:
+      # Without nginx's device header every page answers 401: alive, just not logged in.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.status < 500 ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  nginx:
+    # nginx 1.28 (alpine), pinned by digest.
+    image: nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
+    command: ["/nginx-start.sh"]
+    environment:
+      TZ: UTC
+      ENTRY_PORT: ${HAKKAGPT_V2_TEST_PORT:-25400}
+      # The outer proxy (s1's nginx proxy manager) once the site is public; empty while local only.
+      TRUSTED_PROXIES: ${HAKKAGPT_V2_TEST_TRUSTED_PROXIES:-}
+      # This host's own connections reach nginx from the docker gateway: exempt from the Taiwan rule.
+      LOCAL_PEERS: "${HAKKAGPT_V2_TEST_NET:-10.219.40}.1, 127.0.0.1"
+      # The home network, allowed like Taiwan (empty while the site is local only).
+      LAN_CLIENTS: ${HAKKAGPT_V2_TEST_LAN_CLIENTS:-}
+    volumes:
+      - ./nginx.conf.template:/etc/nginx/nginx.conf.template:ro
+      - ./nginx-start.sh:/nginx-start.sh:ro
+      - ${HAKKAGPT_V2_TEST_TLS_DIR:?}:/etc/nginx/tls:ro
+      - ${HAKKAGPT_V2_TEST_GEOIP_DIR:?}:/etc/nginx/geoip:ro
+    ports:
+      - "${HAKKAGPT_V2_TEST_BIND:-127.0.0.1}:${HAKKAGPT_V2_TEST_PORT:-25400}:${HAKKAGPT_V2_TEST_PORT:-25400}"
+    networks:
+      default:
+        ipv4_address: ${HAKKAGPT_V2_TEST_NET:-10.219.40}.10
+    depends_on:
+      guard: { condition: service_started }
+      testui: { condition: service_started }
+      gateway: { condition: service_started }
+      console: { condition: service_started }
+      livekit: { condition: service_started }
+    healthcheck:
+      # nginx itself and its HTTPS server; the site's own health is /health (the gateway).
+      # The whole entry: TLS through the stream hop to the guard (this host's own address is allowed).
+      test: ["CMD-SHELL", "wget -q --no-check-certificate -O /dev/null https://127.0.0.1:$${ENTRY_PORT}/guard/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${HAKKAGPT_V2_TEST_NET:-10.219.40}.0/24
+          gateway: ${HAKKAGPT_V2_TEST_NET:-10.219.40}.1
+          # Containers get .128 and up; .10 stays free for the front nginx.
+          ip_range: ${HAKKAGPT_V2_TEST_NET:-10.219.40}.128/25
+
+volumes:
+  workspaces:
+  voice-models:
+  # The login's account, devices, passkeys and failure counts (SQLite, owner-only).
+  guard:
+  testui-ledger:

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>登入與裝置 · hakkaGPT V2 測試站</title>
+<link rel="stylesheet" href="/guard/static/guard.css">
+<script src="/guard/static/guard.js" defer></script>
+</head>
+<body data-page="settings">
+<main class="shell wide">
+  <header class="topbar">
+    <a class="button" href="/"><span class="icon" aria-hidden="true">←</span>測試前端</a>
+    <h1>登入與裝置</h1>
+    <button type="button" id="logout-button" class="danger-outline">登出</button>
+  </header>
+  <p id="notice" class="notice" role="status" hidden></p>
+
+  <section class="card" aria-labelledby="devices-title">
+    <h2 id="devices-title">已登入的裝置</h2>
+    <ul id="devices" class="list"></ul>
+  </section>
+
+  <section class="card" aria-labelledby="passkeys-title">
+    <div class="section-head">
+      <h2 id="passkeys-title">Passkey</h2>
+      <button type="button" id="add-passkey-button" hidden><span class="icon" aria-hidden="true">＋</span>新增</button>
+    </div>
+    <ul id="passkeys" class="list"></ul>
+    <p id="passkey-unavailable" class="muted" hidden></p>
+  </section>
+
+  <section class="card" aria-labelledby="totp-title">
+    <div class="section-head">
+      <h2 id="totp-title">驗證器 App</h2>
+      <div class="row">
+        <span id="totp-state" class="badge"></span>
+        <button type="button" id="totp-replace-button">更換</button>
+      </div>
+    </div>
+    <form id="totp-start-form" class="stack" novalidate hidden>
+      <label for="totp-password">密碼</label>
+      <input id="totp-password" type="password" autocomplete="current-password" required>
+      <label for="totp-current" id="totp-current-label">目前的驗證碼</label>
+      <input id="totp-current" inputmode="numeric" autocomplete="one-time-code" maxlength="7">
+      <div class="row">
+        <button type="submit" class="primary">下一步</button>
+        <button type="button" class="cancel">取消</button>
+      </div>
+    </form>
+    <form id="totp-confirm-form" class="stack" novalidate hidden>
+      <img id="totp-qr" class="qr" alt="驗證器 App 掃描用的 QR code" width="200" height="200">
+      <details>
+        <summary>無法掃描時手動輸入</summary>
+        <code id="totp-secret" class="secret"></code>
+      </details>
+      <label for="totp-new">新驗證碼</label>
+      <input id="totp-new" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required>
+      <div class="row">
+        <button type="submit" class="primary">完成更換</button>
+        <button type="button" class="cancel">取消</button>
+      </div>
+    </form>
+  </section>
+</main>
+</body>
+</html>

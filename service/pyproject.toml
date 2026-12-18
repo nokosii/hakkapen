@@ -1,0 +1,51 @@
+[project]
+name = "hakkagpt-v2-service"
+version = "0.1.0"
+description = "hakkaGPT V2 Agent Service and public gateway, on the patched AgentScope 2.0.8+morari.1"
+requires-python = ">=3.13"
+dependencies = [
+    "agentscope[service,storage-sql,storage-redis]==2.0.8+morari.1",
+    "alembic>=1.16,<2",
+    "asyncpg>=0.31.0",
+    "psycopg[binary]>=3.2,<4",
+    "pydantic-settings>=2.0",
+    "httpx>=0.28.1",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "python-dotenv>=1.0",
+    "redis>=6.0",
+    "sqlalchemy[asyncio]>=2.0.40",
+    "livekit-api==1.1.1",
+    "beautifulsoup4>=4.12,<5",
+    "opencc-python-reimplemented==0.1.7",
+    "webauthn>=2.5",
+    "segno>=1.6",
+    "voice-agent-kit[service]==0.5.0",
+    "gohakka-kit[service]==0.5.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+    "pytest-asyncio>=1.3.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["hakka_service", "hakka_gateway", "hakka_common", "hakka_console", "hakka_guard"]
+
+[tool.uv.sources]
+agentscope = { path = "vendor/agentscope-2.0.8+morari.1.tar.gz" }
+voice-agent-kit = {path = "vendor/voice_agent_kit-0.5.0-py3-none-any.whl"}
+gohakka-kit = {path = "vendor/gohakka_kit-0.5.0-py3-none-any.whl"}
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests/unit"]
+markers = [
+    "integration: requires the disposable PostgreSQL and Redis (make v2-integration)",
+    "e2e: real external services with real test keys; nothing replaced",
+]

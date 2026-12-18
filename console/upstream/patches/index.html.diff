@@ -1,0 +1,14 @@
+===================================================================
+--- a/examples/web_ui/frontend/index.html	examples/web_ui/frontend/index.html
++++ b/console/index.html	index.html
+@@ -3,9 +3,9 @@
+ 	<head>
+ 		<meta charset="UTF-8" />
+ 		<link rel="icon" type="image/svg+xml" href="/agentscope.svg" />
+ 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+-		<title>AgentScope</title>
++		<title>hakkaGPT 監控後台</title>
+ 		<script>
+ 			// Applied before the first paint, so the theme never flashes.
+ 			const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+ 			const applyTheme = () =>

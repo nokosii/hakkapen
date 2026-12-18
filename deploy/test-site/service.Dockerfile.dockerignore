@@ -1,0 +1,23 @@
+# Build context is the repository root; the Agent Service image copies only console/ and service/.
+# Docker reads this file instead of the root .dockerignore for this Dockerfile.
+*
+!console
+!service
+
+# build outputs and caches
+**/node_modules
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/build
+**/dist
+**/.svelte-kit
+**/test-results
+**/playwright-report
+
+# secrets
+.env
+.env.*
+**/.env
+**/.env.*

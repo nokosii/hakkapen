@@ -1,0 +1,15 @@
+# V1 is retired and V2 moves to the repository root; a production site copies the test site
+
+Spec #40 (decisions D1–D6, 2026-12-08) ends the period in which V1 and V2 lived side by side (ADR-0015, "Layout").
+
+- **V1 retired on 2026-12-08** (D2, #41). Its database `agentscope` was dumped to plain SQL outside Git, at `~/backups/hakkagpt-v1/agentscope-2026-12-08.sql` (mode 600, with a `.sha256` beside it), because it holds user conversations. The dump was restored into a scratch database without errors and its five tables (`message`, `message_mark`, `session`, `session_metadata`, `users`) had the same row counts as the stopped original. Then the container `hakkagpt-hakkagpt-1`, the images `hakkagpt-hakkagpt:latest` and `:rollback-pre37`, the database `agentscope` and the role `hakkagpt` were removed, and V1's code left Git: `hakkagpt/`, `app_agent.py`, `tests/`, `admin/`, the root `compose.yml`, `compose.e2e.yml`, `compose.integration.yml`, `Dockerfile`, `pyproject.toml`, `uv.lock`, `.env.example` and the V1-only Makefile targets and suites. V1's local `sessions/`, `logs/` and `.env` were deleted permanently. `data/` (the October exports and spreadsheets) stays, untracked.
+- **V2's code is at the repository root** (#42). Everything under `v2/` moved up with `git mv` in a commit of pure renames, so history follows the files; `v2/README.md` became the root README and `v2/docs/` joined `docs/`. Names that contain `v2` keep it: the `make v2-*` targets, every `HAKKAGPT_V2_*` / `V2_*` setting, the compose project `hakkagpt-v2-test`, the database `hakkagpt_v2_test`, the Alembic version table and the API prefix `/api/v2/`. Renaming them would touch running sites and integrators for no gain.
+- **Build contexts**: the test site's images now build from the repository root, which also holds `data/`, `.lat/` and other local state. Each Dockerfile has its own `deploy/test-site/<name>.Dockerfile.dockerignore` that admits only the directories it copies (`console/` and `service/`; `voice/`; `testui/`), so nothing else reaches the build.
+- **Production site planned** (D1, D4–D6, #43): `hakkagpt-prod` at `https://hakkagpt.ouob.net` is a second copy of the test site built from the same commit and run with the same `deploy/test-site/` compose file and `site.sh`, under its own env file, ports, network, GeoIP directory and database `hakkagpt_prod`. Its data is copied from the test site once, at the cutover; afterwards the two sites share nothing. The test site keeps its name, address and data.
+
+## Consequences
+
+- ADRs and the glossary that describe V1 stay as history; only links broken by the deletion were fixed.
+- Host files outside Git that named `v2/` (the test site's GeoIP systemd unit) are updated by hand at the merge.
+- Until #43 redeploys it, the running test site's nginx still bind-mounts `nginx-start.sh` and `nginx.conf.template` from the old `v2/deploy/test-site/` path. It keeps running, but a Docker restart or host reboot before the redeploy would leave it unable to start.
+- A future build that needs another directory must add it to that image's `.dockerignore` allowlist.

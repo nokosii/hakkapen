@@ -1,0 +1,63 @@
+import { chromium, expect } from '@playwright/test';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+const base = process.env.RENDER_TEST_URL || 'http://127.0.0.1:5175';
+const out = 'test-results/render-production'; await mkdir(out, { recursive: true });
+const browser = await chromium.launch({ channel: 'msedge', headless: true });
+try {
+ const a = await browser.newContext(); const b = await browser.newContext();
+ const page = await a.newPage({ viewport: { width: 1512, height: 1080 } });
+ const errors = []; page.on('pageerror', e => errors.push(e.message));
+ let submission, authorization;
+ page.on('request', r => { if (new URL(r.url()).pathname === '/api/v2/assistant/text/stream') { submission = r.postDataJSON(); authorization = r.headers().authorization; } });
+ await page.goto(base + '/?user=spoofed-shared-user');
+ await expect(page.getByTestId('conversation-toggle')).toHaveAttribute('aria-pressed', 'true');
+ const identityA = await (await page.request.post(base + '/testui/token', { data: { user_id: 'spoofed-shared-user' } })).json();
+ if (!identityA.user_id.startsWith('visitor-') || identityA.user_id === 'spoofed-shared-user') throw Error('Production visitor identity not enforced');
+ if (!(await (await page.request.get(base + '/healthz')).json()).ok) throw Error('Readiness check failed');
+ await page.getByTestId('message-input').fill('形容火上加油的客語有哪些'); await page.getByTestId('send').click();
+ const answer = page.locator('[data-testid=history-message][data-role=assistant]').last();
+ await expect(answer).toContainText('火缽添油', { timeout: 20000 });
+ const trace = await (await page.request.get(base + `/api/v2/assistant/sessions/${submission.session_id}/requests/${submission.request_id}`, { headers: { Authorization: authorization } })).json();
+ if (trace.source_trace.length !== 1 || trace.source_trace[0].status !== 'matched') throw Error('Knowledge-first behavior changed');
+ const other = await b.newPage(); await other.goto(base + '/?user=' + identityA.user_id);
+ const identityB = await (await other.request.post(base + '/testui/token', { data: { user_id: identityA.user_id } })).json();
+ if (identityB.user_id === identityA.user_id) throw Error('Different visitors share an identity');
+ const privateHistory = await other.request.get(base + `/api/v2/assistant/sessions/${submission.session_id}/messages`, { headers: { Authorization: `Bearer ${identityB.token}` } });
+ if (privateHistory.status() !== 404) throw Error('Other visitor can read private history');
+ if ((await other.request.post(base + '/api/v2/auth/tokens')).status() !== 404) throw Error('Internal token minting exposed');
+ await page.getByTestId('scenario-desk-toggle').click(); await expect(page.getByTestId('scenario-desk')).toBeVisible();
+ await expect(page.getByTestId('scenario-desk').locator('.uses button')).toHaveCount(7);
+ await page.getByTestId('writing-desk-toggle').click();
+ const original = '這是現有草稿，請保留。'; await page.getByTestId('writing-draft').fill(original);
+ const topic = '雨天與阿婆';
+ await page.getByTestId('ai-draft-topic').fill(topic); await page.getByTestId('ai-draft-keywords').fill('阿婆、客庄、雨傘、一起回家');
+ await page.locator('#ai-draft-length').selectOption('150'); await page.locator('#ai-draft-genre').selectOption('story');
+ await page.locator('#ai-draft-audience').fill('客語初學者'); await page.locator('#ai-draft-tone').fill('溫暖親切');
+ const generated = page.waitForResponse(r => r.url().endsWith('/testui/writing/generate') && r.request().method() === 'POST', { timeout: 300000 });
+ await page.getByTestId('ai-draft-generate').click(); const generation = await generated; const result = await generation.json();
+ if (!generation.ok()) throw Error(result.message);
+ await expect(page.getByTestId('ai-draft-preview')).toHaveValue(result.text); await expect(page.getByTestId('writing-draft')).toHaveValue(original);
+ const directory = 'C:/Codex/HakkaGPT/outputs/render-production-data/ai-drafts';
+ const audits = await Promise.all((await readdir(directory)).filter(f => f.endsWith('.json')).map(async f => JSON.parse(await readFile(directory + '/' + f, 'utf8'))));
+ const audit = audits.find(item => item.topic === topic && item.reviewed_hakka === result.text);
+ if (!audit || audit.composer?.provider !== 'gemini' || audit.composer?.fallback_from) throw Error('Gemini was not the actual composer');
+ if (!audit.translations.every(item => item.raw.remote_tools?.includes('hakka_translate'))) throw Error('Actual Hakka translation missing');
+ await page.getByTestId('ai-draft-append').click(); await expect(page.getByTestId('writing-draft')).toHaveValue(original + '\n\n' + result.text);
+ await page.getByTestId('polish-restore').click(); await expect(page.getByTestId('writing-draft')).toHaveValue(original);
+ await page.getByTestId('writing-draft').fill('我想幫忙，卻火上加油。');
+ const polishing = page.waitForResponse(r => r.url().endsWith('/testui/writing') && r.request().method() === 'POST', { timeout: 180000 });
+ await page.getByTestId('polish-start').click(); const polished = await polishing; const polishedBody = await polished.json();
+ if (!polished.ok()) throw Error(polishedBody.message); await expect(page.getByTestId('polish-preview')).toHaveValue(polishedBody.text);
+ const speech = await page.request.post(base + '/testui/speech', { data: { text: '火缽添油', dialect: 'sixian' } });
+ if (!speech.ok() || (await speech.body()).length < 100) throw Error('Speech feature failed in production build');
+ await page.setViewportSize({ width: 390, height: 844 });
+ if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error('Mobile overflow');
+ if (errors.length) throw Error(errors.join('\n'));
+ await page.screenshot({ path: out + '/mobile.png', fullPage: true });
+ const report = { passed: true, runtime: 'production Node build + clean Python Render requirements', url: base,
+  visitor_isolation: true, knowledge_first: true, seven_scenario_uses: true, provider: audit.composer.provider, model: audit.composer.model,
+  actual_translation_segments: audit.translations.length, story: result.text, polish: polishedBody.text, speech_bytes: (await speech.body()).length,
+  append_restore: true, mobile_width: 390, browser_errors: errors };
+ await writeFile(out + '/report.json', JSON.stringify(report, null, 2)); console.log(JSON.stringify(report, null, 2));
+ await a.storageState({ path: out + '/private-browser-state.json' });
+} finally { await browser.close(); }

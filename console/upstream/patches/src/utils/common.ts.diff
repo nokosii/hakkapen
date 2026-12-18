@@ -1,0 +1,27 @@
+===================================================================
+--- a/examples/web_ui/frontend/src/utils/common.ts	examples/web_ui/frontend/src/utils/common.ts
++++ b/console/src/utils/common.ts	src/utils/common.ts
+@@ -1,11 +1,4 @@
+-import type { CredentialView } from '@/api';
+-
+-/** Display label for a credential: its user-facing name, or a short id prefix. */
+-export function credentialLabel(credential: CredentialView): string {
+-	return (credential.data.name as string) || credential.id.slice(0, 8);
+-}
+-
+ /**
+  * Copy a string to the system clipboard.
+  *
+  * @param text The text content to copy.
+@@ -14,10 +7,9 @@
+ export const copyToClipboard = async (text: string): Promise<boolean> => {
+ 	try {
+ 		await navigator.clipboard.writeText(text);
+ 		return true;
+-	} catch (err) {
+-		console.error('Failed to copy text: ', err);
++	} catch {
+ 		return false;
+ 	}
+ };
+ 

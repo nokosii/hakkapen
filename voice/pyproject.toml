@@ -1,0 +1,55 @@
+[project]
+name = "hakkagpt-v2-voice"
+version = "0.1.0"
+description = "hakkaGPT V2 LiveKit voice worker; its own lock, without AgentScope (ADR-0015)"
+requires-python = ">=3.13"
+# The same LiveKit release Morari runs. Its exact json-repair pin has no common
+# solution with the patched AgentScope, hence a separate lock (Morari ADR-0002).
+dependencies = [
+    "livekit-agents[silero,xai]==1.6.4",
+    "pydantic-settings>=2.0",
+    "httpx>=0.28",
+    # Spoken-language identification, as in Morari agent/language_id.py. The
+    # trained classifiers are scikit-learn pickles, so the version stays pinned.
+    "scikit-learn==1.9.1",
+    "speechbrain>=1.1.2,<1.2",
+    "torch>=2.14.1,<3",
+    "torchaudio>=2.11",
+    "transformers>=5.19,<6",
+    "voice-agent-kit[voice]==0.5.0",
+    "gohakka-kit[voice]==0.5.0",
+]
+
+# CPU inference only: the default PyPI torch wheels bundle CUDA.
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchaudio = { index = "pytorch-cpu" }
+voice-agent-kit = {path = "vendor/voice_agent_kit-0.5.0-py3-none-any.whl"}
+gohakka-kit = {path = "vendor/gohakka_kit-0.5.0-py3-none-any.whl"}
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0",
+    "pytest-asyncio>=1.3",
+    "python-dotenv>=1.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["hakka_voice"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests/unit"]
+markers = [
+    "integration: needs the disposable LiveKit, PostgreSQL and Redis (make v2-voice-integration)",
+    "e2e: real gohakka-infra recognition and xAI speech synthesis with real test keys",
+]

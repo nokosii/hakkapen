@@ -1,0 +1,66 @@
+===================================================================
+--- a/examples/web_ui/frontend/src/components/chat/tool-renderers/_shared.tsx	examples/web_ui/frontend/src/components/chat/tool-renderers/_shared.tsx
++++ b/console/src/components/chat/tool-renderers/_shared.tsx	src/components/chat/tool-renderers/_shared.tsx
+@@ -4,8 +4,9 @@
+ 
+ import type { ToolCallWithResult } from './types';
+ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+ import { Separator } from '@/components/ui/separator';
++import { toolStateText } from '@/console/text';
+ import { cn } from '@/lib/utils';
+ import { formatNumber } from '@/utils/common.ts';
+ 
+ export function ToolStateIcon({ state }: { state: ToolResultBlock['state'] | undefined }) {
+@@ -18,10 +19,10 @@
+ 	if (state === 'interrupted' || state === 'denied') {
+ 		return <Ban className="size-3 !h-3 min-h-3 shrink-0" />;
+ 	}
+ 
+-	// running
+-	return <LoaderCircle className="size-3 shrink-0 animate-spin" />;
++	// running when stored, or no stored result: a static mark, never a spinner
++	return <LoaderCircle className="size-3 shrink-0" />;
+ }
+ 
+ /**
+  * Flatten a tool result's ``output`` (string or block array) into plain text,
+@@ -73,32 +74,29 @@
+ 	header: ReactNode;
+ 	body?: ReactNode;
+ }) {
+ 	const expandable = body != null && body !== false;
+-	// Shimmer the header text. The shadcn ``shimmer`` util is a text-clip effect,
+-	// so it has to sit on the elements that *directly* hold the text — the
+-	// header's own leaf spans — not on a wrapper (a wrapper only makes descendant
+-	// text transparent). We target the direct span children of this flex row
+-	// instead of wrapping ``header``, which also keeps their ``gap-x-2`` spacing.
+-	const isRunning = !pair.result || pair.result.state === 'running';
++	// An expandable row is a real button so the keyboard can open it.
++	const Row = expandable ? 'button' : 'div';
+ 	const row = (
+-		<div
++		<Row
++			type={expandable ? 'button' : undefined}
+ 			className={cn(
+-				'group flex flex-row gap-x-2 items-center w-full',
++				'group flex flex-row gap-x-2 items-center w-full text-left',
+ 				expandable && 'cursor-pointer',
+-				isRunning && 'shimmer',
+ 			)}
+ 		>
+ 			{header}
+ 			<ToolStateIcon state={pair.result?.state} />
++			<span className="shrink-0">{toolStateText(pair.result?.state)}</span>
+ 			{expandable && (
+ 				<ChevronRight
+ 					className={
+ 						'size-3 shrink-0 transition-transform text-transparent group-hover:text-current group-data-[state=open]:flex group-data-[state=open]:rotate-90'
+ 					}
+ 				/>
+ 			)}
+-		</div>
++		</Row>
+ 	);
+ 
+ 	if (!expandable) return row;
+ 

@@ -1,0 +1,15 @@
+# The V2 read-only console reads through a server that holds the administrator key
+
+The read-only monitoring console (V2-ADMIN, #16) shows every user's sessions, deleted ones included, and each conversation with its tool calls. It is a standalone page adopted from Morari's AgentScope console (pinned AgentScope `v2.0.8` web UI, `v2/console/upstream/manifest.json`), cut down to the session list, the conversation and the tool calls: no latency, member, key or task pages. The gateway exposes the reads as `GET /api/v2/admin/sessions`, `/sessions/{id}` and `/sessions/{id}/messages`, which accept only an **administrator API key** (`hakka_gateway.cli issue --admin`): no credential or a dead one is 401, an ordinary key or a user token is 403.
+
+The page never holds that key. Its own small server (`hakka_console`) serves the built page and relays exactly those three GET reads to the gateway, adding the key it reads from its environment. We chose this over a page that prompts for the key because an administrator key reads every user's conversations and ADR-0016 already keeps API keys out of browsers: held server-side it cannot be read by page script, browser extensions, storage or history, and a page bug cannot leak it. Access to the console server itself is the test site's protection (#19); until then it listens on loopback only.
+
+## Consequences
+
+- The console has no login of its own. Anyone who reaches the console server reads as the administrator, so it must never be published without the test-site protection in front of it.
+- The relay is an allowlist, not a proxy: three paths, GET only, known query parameters only, gateway refusals passed on as fixed codes. Adding a write, a stream or another read is a new decision, as in Morari ADR-0010.
+- Reads are SQL over stored rows in the Agent Service (`hakka_service/console.py`): no native loader, recovery, model or tool call, and nothing written. Messages come back verbatim with the per-user presentation beside them (`raw_json`, `user_display`), as in Morari.
+- There is no allowlist projection, unlike Morari's settings panels, because nothing but sessions and messages is read: no agent, model, credential or session-state record is exposed. Messages hold only what the user, the model and the tools wrote; a secret a tool printed into its output is shown as stored, which is the point of a debugging view (Morari ADR-0010 keeps messages and tool outputs verbatim for the same reason). Reading anything else needs its own projection first.
+- The list reads at most 500 sessions, newest first, and says so when there are more; the user filter works on that list. Paging further is a separate change if the test site ever holds more.
+- An administrator key is still an ordinary API key on the user routes; it is issued only for the console server.
+- The adopted upstream files stay byte-for-byte or an exact saved diff of the AgentScope original, with source commit and hashes in the manifest; `bun run contract:check` rejects drift. Upgrading means re-copying and re-reviewing them.

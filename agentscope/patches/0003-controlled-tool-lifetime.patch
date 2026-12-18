@@ -1,0 +1,31 @@
+diff --git a/src/agentscope/app/middleware/_tool_offload_middleware.py b/src/agentscope/app/middleware/_tool_offload_middleware.py
+index 257e3731..a7ec738b 100644
+--- a/src/agentscope/app/middleware/_tool_offload_middleware.py
++++ b/src/agentscope/app/middleware/_tool_offload_middleware.py
+@@ -141,6 +141,14 @@ class ToolOffloadMiddleware(MiddlewareBase):  # pylint: disable=abstract-method
+                 Normal results when the tool finishes in time, or a
+                 synthetic ``ToolResponse`` when offloaded.
+         """
++        # Controlled runs await tools inline so their native task owns the
++        # tool lifetime. Do not create a detached drain or delivery watcher
++        # that can outlive the run's terminal receipt.
++        if getattr(self._message_bus, "execution_hooks", None) is not None:
++            async for item in next_handler(**input_kwargs):
++                yield item
++            return
++
+         tool_call = input_kwargs["tool_call"]
+
+         # ----------------------------------------------------------------
+diff --git a/tests/tool_offload_middleware_test.py b/tests/tool_offload_middleware_test.py
+index 7bb6bfab..276757e9 100644
+--- a/tests/tool_offload_middleware_test.py
++++ b/tests/tool_offload_middleware_test.py
+@@ -182,6 +182,7 @@ class ToolOffloadMiddlewareTest(IsolatedAsyncioTestCase):
+         # ``spec`` alone would hand back a truthy sentinel and make the
+         # delivery look like somebody was already going to drain it.
+         message_bus = MagicMock(spec=MessageBus)
++        message_bus.get_inbox_delivery_hook.return_value = None
+         message_bus.registry_get = AsyncMock(return_value=None)
+         middleware = ToolOffloadMiddleware(
+             bg_manager=self.bg_manager,

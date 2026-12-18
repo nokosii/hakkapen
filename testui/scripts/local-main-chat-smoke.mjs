@@ -1,0 +1,34 @@
+import {chromium,expect} from '@playwright/test';
+import {mkdir,writeFile} from 'node:fs/promises';
+const output='test-results/local-main-chat';await mkdir(output,{recursive:true});
+const browser=await chromium.launch({channel:'msedge',headless:true});
+try{
+ const page=await browser.newPage({viewport:{width:1440,height:1000}});const errors=[];let submission;let auth;
+ page.on('pageerror',e=>errors.push(e.message));
+ page.on('request',r=>{if(new URL(r.url()).pathname==='/api/v2/assistant/text/stream'){submission=r.postDataJSON();auth=r.headers()['authorization'];}});
+ await page.goto('http://127.0.0.1:5173/?user=local-main-proof');
+ await expect(page.getByTestId('conversation-toggle')).toBeVisible();
+ await page.getByTestId('new-session').click();
+ await page.getByTestId('message-input').fill('形容火上加油的客語有哪些');await page.getByTestId('send').click();
+ const assistant=page.locator('[data-testid=history-message][data-role=assistant]');
+ await expect(assistant).toContainText('火缽添油',{timeout:15000});await expect(assistant).toContainText('燒爐添炭');
+ await expect(assistant.getByRole('button',{name:'以客語朗讀此段'})).toHaveCount(2);
+ await expect(page.getByTestId('error')).toHaveCount(0);
+ const prefix='/api/v2/assistant/sessions/'+submission.session_id;
+ const status=await (await page.request.get('http://127.0.0.1:5173'+prefix+'/requests/'+submission.request_id,{headers:{Authorization:auth}})).json();
+ const history=await (await page.request.get('http://127.0.0.1:5173'+prefix+'/messages',{headers:{Authorization:auth}})).json();
+ const reply=history.items.findLast(m=>m.role==='assistant');
+ const tools=reply.content.filter(b=>b.type==='tool_call').map(b=>b.name);
+ if(JSON.stringify(tools)!==JSON.stringify(['mcp__ragflow__ragflow_retrieval']))throw Error('Fallback unexpectedly executed: '+JSON.stringify(tools));
+ if(status.source_trace.length!==1||status.source_trace[0].status!=='matched')throw Error('Missing source trace');
+ if(JSON.stringify(history).includes('徐兆泉四縣腔辭典'))throw Error('Removed source present in chat');
+ const sources=await (await page.request.get('http://127.0.0.1:5173/testui/knowledge?question='+encodeURIComponent('形容火上加油的客語有哪些'))).json();
+ if(sources.sources.length!==1||sources.sources.some(s=>s.source_name==='徐兆泉四縣腔辭典'))throw Error('Removed source present in index');
+ await page.screenshot({path:output+'/desktop.png',fullPage:true});
+ await page.reload();await expect(page.locator('[data-testid=history-message][data-role=assistant]')).toContainText('火缽添油',{timeout:15000});
+ await page.setViewportSize({width:390,height:844});if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('Mobile overflow');
+ await page.screenshot({path:output+'/mobile.png',fullPage:true});
+ if(errors.length)throw Error(errors.join('\n'));
+ const report={scope:'local_main_chat',main_url:page.url(),question:submission.text,passed:true,backend:reply.backend,status:status.status,source_trace:status.source_trace,executed_tools:tools,source_count:sources.sources.length,sources:sources.sources.map(s=>s.source_name),result_headwords:sources.chunks.map(c=>c.headword),history_persisted_after_reload:true,translation_called:false,web_called:false,removed_source_found:false};
+ await writeFile(output+'/report.json',JSON.stringify(report,null,2),'utf8');console.log(JSON.stringify(report,null,2));
+}finally{await browser.close();}

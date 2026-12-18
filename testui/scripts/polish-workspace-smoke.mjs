@@ -1,0 +1,50 @@
+import { chromium, expect } from '@playwright/test';
+import { mkdir, writeFile } from 'node:fs/promises';
+const out = 'test-results/polish-workspace'; await mkdir(out, { recursive: true });
+const browser = await chromium.launch({ channel: 'msedge', headless: true });
+try {
+ const page = await browser.newPage({ viewport: { width: 1440, height: 1080 } });
+ const errors = []; page.on('pageerror', e => errors.push(e.message));
+ await page.goto('http://127.0.0.1:5173/?user=polish-proof'); await page.getByTestId('writing-desk-toggle').click();
+ await expect(page.getByTestId('writing-desk')).toBeVisible();
+ await expect(page.getByText('本機試作', { exact: true })).toHaveCount(0);
+ await expect(page.getByText('使用者設定', { exact: true })).toHaveCount(0);
+ const draft = '星期六，我和阿婆在家裡整理房間。弟弟不小心打破了花瓶，阿爸很生氣。我本來想幫忙，卻多說了幾句，反而火上加油。\n\n阿婆提醒我，先把地上的碎片掃乾淨，再慢慢解釋。我拿起掃把，也學著先聽別人說完。';
+ await page.getByTestId('writing-draft').fill(draft);
+ const actual = page.waitForResponse(r => r.url().endsWith('/testui/writing') && r.request().method() === 'POST', { timeout: 180000 });
+ await page.getByTestId('polish-start').click();
+ await expect(page.getByTestId('writing-draft')).toHaveValue(draft);
+ const response = await actual; const result = await response.json();
+ if (!response.ok()) throw Error(result.message || `HTTP ${response.status()}`);
+ if (!result.text.includes('火缽添油')) throw Error('Expected dictionary-grounded 火缽添油');
+ if (result.trace || JSON.stringify(result).includes('remote_session_id')) throw Error('Remote source metadata exposed');
+ await expect(page.getByTestId('polish-preview')).toHaveValue(result.text);
+ await expect(page.getByTestId('writing-draft')).toHaveValue(draft); // Never automatically overwrite.
+ await expect(page.locator('.terms strong').filter({ hasText: '火缽添油' })).toBeVisible();
+ await page.getByTestId('polish-panel').scrollIntoViewIfNeeded();
+ await page.screenshot({ path: out + '/desktop.png', fullPage: true });
+ await page.getByTestId('polish-apply').click(); await expect(page.getByTestId('writing-draft')).toHaveValue(result.text);
+ await page.reload(); await page.getByTestId('writing-desk-toggle').click(); await expect(page.getByTestId('writing-draft')).toHaveValue(result.text);
+ await page.getByTestId('polish-restore').click(); await expect(page.getByTestId('writing-draft')).toHaveValue(draft);
+ // Failure and stale-response handling use explicit fixtures, not another paid generation.
+ await page.route('**/testui/writing', route => route.fulfill({ status: 503, json: { message: '潤稿服務暫時無法使用，原稿未更動。' } }));
+ await page.getByTestId('polish-start').click(); await expect(page.getByRole('alert')).toContainText('原稿未更動');
+ await expect(page.getByTestId('writing-draft')).toHaveValue(draft);
+ await page.unroute('**/testui/writing');
+ let release;
+ await page.route('**/testui/writing', async route => { await new Promise(resolve => release = resolve); await route.fulfill({ json: result }); });
+ await page.getByTestId('polish-start').click();
+ await expect(page.getByTestId('polish-start')).toBeDisabled();
+ await expect.poll(() => !!release).toBe(true);
+ const revised = draft + '\n我又寫下新的想法。'; await page.getByTestId('writing-draft').fill(revised); release();
+ await expect(page.getByTestId('polish-apply')).toBeDisabled();
+ await expect(page.getByText('原稿已更新，請重新潤稿，以免覆蓋新的內容。')).toBeVisible();
+ await expect(page.getByTestId('writing-draft')).toHaveValue(revised);
+ await page.setViewportSize({ width: 390, height: 844 });
+ await page.getByTestId('polish-panel').scrollIntoViewIfNeeded();
+ if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error('Mobile horizontal overflow');
+ await page.screenshot({ path: out + '/mobile.png', fullPage: true });
+ if (errors.length) throw Error(errors.join('\n'));
+ const report = { passed: true, actual_hakkagpt_request: true, original: draft, polished: result.text, terms: result.terms, original_preserved_until_apply: true, applied_and_restored_after_reload: true, failure_preserves_draft: true, edits_during_request_not_overwritten: true, removed_labels: ['本機試作', '使用者設定'], mobile_width: 390, browser_errors: errors };
+ await writeFile(out + '/report.json', JSON.stringify(report, null, 2)); console.log(JSON.stringify(report, null, 2));
+} finally { await browser.close(); }

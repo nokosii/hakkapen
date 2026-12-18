@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hakkaGPT V2 串接：前端開工包</title>
+<style>
+  :root{color-scheme:light dark;--bg:#fbfaf7;--fg:#1d1d1b;--card:#fff;--line:#ddd8cf}
+  @media (prefers-color-scheme:dark){:root{--bg:#161614;--fg:#ecebe6;--card:#23231f;--line:#3a3a34}}
+  body{margin:0;background:var(--bg);color:var(--fg);font:18px/1.65 system-ui,"Noto Sans TC","PingFang TC",sans-serif}
+  main{max-width:920px;margin:0 auto;padding:24px 18px 64px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .options{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+  a{color:#2f7d4f}
+  @media (prefers-color-scheme:dark){a{color:#7fd3a0}}
+
+  .tldr{border-left:6px solid #2f7d4f;padding:14px 18px;border-radius:10px;background:color-mix(in srgb,#2f7d4f 10%,transparent)}
+  .step{display:flex;gap:14px;align-items:flex-start;margin:14px 0}
+  .step>div:last-child{min-width:0}
+  .num{flex:0 0 40px;height:40px;border-radius:50%;background:#2f7d4f;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:20px}
+  .warn{border-left:6px solid #c0392b;padding:12px 16px;border-radius:10px;background:color-mix(in srgb,#c0392b 10%,transparent)}
+  .tag{display:inline-block;font-size:15px;padding:2px 10px;border-radius:999px;margin-right:6px;font-weight:700}
+  .must{background:#2f7d4f;color:#fff}.later{background:#5f5f5f;color:#fff}
+  pre{overflow-x:auto;padding:12px;border-radius:8px;background:color-mix(in srgb,currentColor 8%,transparent);font-size:16px;line-height:1.5}
+  code{font-size:.95em;overflow-wrap:anywhere}
+  table{border-collapse:collapse;width:100%}td,th{padding:8px 10px;border-bottom:1px solid color-mix(in srgb,currentColor 18%,transparent);text-align:left;vertical-align:top}
+  details summary{cursor:pointer;font-weight:700;padding:6px 0}
+  h2{margin-top:32px}
+</style>
+</head>
+<body>
+<main>
+
+<h1>hakkaGPT V2 串接：前端開工包</h1>
+
+<div class="tldr">
+  <b>一句話：</b>後端已在測試站跑起來。你拿 API 金鑰 → 在你的伺服器換「使用者權杖」→ 瀏覽器用權杖聊天、開語音。<br>
+  <b>詳細文件：</b>repo <code>AIHakkaLab/hakkaGPT</code> 的 <code>docs/integration-guide.md</code>（這頁只是地圖）。
+</div>
+
+<h2>✅ 你會拿到的 3 樣東西</h2>
+<div class="options">
+  <div class="option card"><b>① API 金鑰</b><br>Bitwarden 項目<br>「hakkaGPT V2 test API key (Terry)」<br>（<code>api_key</code> 欄位，<code>hkg_…</code>）</div>
+  <div class="option card"><b>② 測試站網址</b><br><code>https://hakka-v2-test.ouob.net</code><br>API 都在 <code>/api/v2/…</code></div>
+  <div class="option card"><b>③ 用戶端套件</b><br><code>@aihakkalab/agent-client</code><br>npm 安裝（GitHub Packages），純 TypeScript，Next.js 直接用</div>
+</div>
+
+<div class="warn" style="margin-top:18px">
+  <b>🚫 三條紅線</b><br>
+  1. API 金鑰<b>只能放伺服器</b>（env），絕不送到瀏覽器。<br>
+  2. 閘道器<b>沒開 CORS</b>：瀏覽器打你自己網域的 <code>/api/v2/assistant/*</code>，由 Next.js 路由或反向代理轉過去。<br>
+  3. 所有時間都是 <b>UTC</b>，畫面顯示時再轉 Asia/Taipei。
+</div>
+
+<h2>🚀 第一個小時：照順序做</h2>
+
+<div class="step"><div class="num">1</div><div>
+  <b>安裝用戶端套件</b>（只要做一次）<span class="tag must">必做</span><br>
+  GitHub → Settings → Developer settings → Tokens (classic) 建一個只勾 <code>read:packages</code> 的權杖（你的 GitHub 帳號要在 AIHakkaLab 組織裡），放進環境變數 <code>GITHUB_PACKAGES_TOKEN</code>（<b>不要寫進檔案或版控</b>）。專案根目錄的 <code>.npmrc</code>：
+  <pre>@aihakkalab:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${GITHUB_PACKAGES_TOKEN}</pre>
+  <pre>npm install @aihakkalab/agent-client</pre>
+  <pre>import {
+  createApi, createChat,
+  createVoice, tokenCache
+} from '@aihakkalab/agent-client';</pre>
+  升級：先看 CHANGELOG；修正版 <code>npm update @aihakkalab/agent-client</code>，次版本（例如 0.2.0）<code>npm install @aihakkalab/agent-client@0.2.0</code>。設定與升級細節見文件第 10 節。
+</div></div>
+
+<div class="step"><div class="num">2</div><div>
+  <b>伺服器換權杖</b>（Next.js Route Handler）<span class="tag must">必做</span>
+  <pre>POST /api/v2/auth/tokens
+Authorization: Bearer hkg_你的金鑰
+X-User-ID: 你的使用者ID
+→ 201 {"token":"hkt_…","expires_at":"…Z","expires_in":900}</pre>
+  只把 <code>token</code>、<code>expires_at</code> 給瀏覽器。15 分鐘到期，到期前重換即可。文件第 2 節有完整 Route Handler 範例。
+</div></div>
+
+<div class="step"><div class="num">3</div><div>
+  <b>開一個對話</b>
+  <pre>POST /api/v2/assistant/sessions   → 201 {"session_id":"…","dialect":"sixian"}</pre>
+  腔調 <code>sixian</code>（四縣，預設）或 <code>hailu</code>（海陸）。
+</div></div>
+
+<div class="step"><div class="num">4</div><div>
+  <b>送訊息、收串流</b>
+  <pre>POST /api/v2/assistant/text/stream
+Authorization: Bearer hkt_…
+{"request_id":"&lt;你產生的UUID&gt;","session_id":"…","text":"「你好」客語怎麼講？"}</pre>
+  回來是 SSE：<code>accepted</code> → 很多 <code>event</code> → <code>final</code>。用 <code>fetch</code> 讀（不能用 EventSource）。<br>
+  <b>偷懶法：</b>直接用用戶端套件的 <code>readFrames</code> 和 live 處理，文字、工具呼叫（參數與結果即時、YAML 顯示）都處理好了。
+</div></div>
+
+<div class="step"><div class="num">5</div><div>
+  <b>使用者登出時撤銷</b><span class="tag must">必做</span>
+  <pre>POST /api/v2/auth/users/revoke   （伺服器用 API 金鑰 + X-User-ID）</pre>
+  他的權杖立刻失效、串流 5 秒內斷、語音房 10 秒內關。
+</div></div>
+
+<div class="step"><div class="num">6</div><div>
+  <b>語音（之後再做也行）</b><span class="tag later">第二階段</span>
+  <pre>POST /api/v2/assistant/voice/pass  {"session_id":"…","voice_language":"zh|hak|en|auto"}
+→ {"token":"…","url":"wss://…","room":"…"}</pre>
+  拿 <code>url</code> + <code>token</code> 用 <code>livekit-client</code> 加入房間開麥克風；字幕與狀態走資料主題 <code>hakkagpt.voice.events</code>。文件第 9 節。
+</div></div>
+
+<h2>🗺️ 遇到問題，看文件哪一節</h2>
+<table>
+  <tr><th>狀況</th><th>章節</th></tr>
+  <tr><td>收到 401</td><td>2.3：先重換一次權杖重試，再 401 = 已登出</td></tr>
+  <tr><td>串流斷線、收到 <code>sync_required</code></td><td>5：讀狀態直到結束，再重讀歷史</td></tr>
+  <tr><td>使用者連發好幾則、要停止回答</td><td>6：排隊、插隊、停止</td></tr>
+  <tr><td>錯誤碼看不懂</td><td>8：錯誤格式與錯誤碼表</td></tr>
+  <tr><td>客語回覆出現「此段為華語」</td><td>9.6：那段翻譯失敗，用華語補上，照樣顯示標記</td></tr>
+  <tr><td>安裝、升級用戶端套件；在 Next.js 使用</td><td>10</td></tr>
+  <tr><td>要上線了</td><td>11：上線前檢查清單</td></tr>
+</table>
+
+<details>
+  <summary>🔎 想看每個欄位？（API 文件）</summary>
+  <p>瀏覽器開 <code>https://hakka-v2-test.ouob.net/docs</code>（OpenAPI，每個欄位都有說明與範例）。這頁要先登入測試站、且只開放台灣連線；需要登入資訊請找 hakkaGPT 管理者。你的伺服器呼叫 <code>/api/v2/*</code> 不受這個限制。</p>
+</details>
+
+<details>
+  <summary>ℹ️ 現在的狀態</summary>
+  <p>這是<b>測試站</b>，不是正式服務；正式站目前仍是舊版（V1），換成 V2 會另行通知。金鑰外洩或不再需要時，請管理者作廢，只影響你這把。</p>
+</details>
+
+<p style="margin-top:32px;font-size:16px;opacity:.75">完整說明：<a href="https://github.com/AIHakkaLab/hakkaGPT/blob/main/docs/integration-guide.md">integration-guide.md（GitHub，需要 repo 權限）</a></p>
+</main>
+</body>
+</html>

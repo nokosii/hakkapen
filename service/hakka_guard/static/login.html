@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>登入 · hakkaGPT V2 測試站</title>
+<link rel="stylesheet" href="/guard/static/guard.css">
+<script src="/guard/static/guard.js" defer></script>
+</head>
+<body data-page="login">
+<main class="shell">
+  <h1 class="brand"><span class="mark" aria-hidden="true">客</span>hakkaGPT V2 測試站</h1>
+
+  <p id="notice" class="notice" role="status" hidden></p>
+
+  <section class="card" id="login-card" aria-labelledby="login-title">
+    <h2 id="login-title" class="visually-hidden">登入</h2>
+
+    <form id="password-form" class="stack" novalidate>
+      <label for="password">密碼</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <button type="submit" class="primary">下一步</button>
+    </form>
+
+    <form id="totp-form" class="stack" novalidate hidden>
+      <label for="totp">驗證碼</label>
+      <input id="totp" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="7" required>
+      <button type="submit" class="primary">登入</button>
+    </form>
+
+    <div id="passkey-second" class="stack" hidden>
+      <button type="button" id="passkey-second-button" class="primary"><span class="icon" aria-hidden="true">🔑</span>用 passkey 驗證</button>
+    </div>
+
+    <div id="passwordless" class="stack" hidden>
+      <div class="divider" aria-hidden="true"><span>或</span></div>
+      <button type="button" id="passwordless-button"><span class="icon" aria-hidden="true">🔑</span>用 passkey 登入</button>
+    </div>
+
+    <div id="restart" class="row" hidden>
+      <button type="button" id="restart-button" class="link">重新輸入密碼</button>
+    </div>
+  </section>
+
+  <section class="card" id="setup" aria-labelledby="setup-title" hidden>
+    <h2 id="setup-title">首次設定</h2>
+    <form id="setup-form" class="stack" novalidate>
+      <label for="setup-password">密碼</label>
+      <input id="setup-password" type="password" autocomplete="current-password" required>
+      <label for="setup-code">設定碼</label>
+      <input id="setup-code" autocomplete="off" spellcheck="false" required>
+      <button type="submit" class="primary">下一步</button>
+    </form>
+    <div id="setup-choose" class="stack" hidden>
+      <button type="button" id="setup-totp-button" class="primary"><span class="icon" aria-hidden="true">📱</span>設定驗證器 App</button>
+      <button type="button" id="setup-passkey-button"><span class="icon" aria-hidden="true">🔑</span>設定 passkey</button>
+    </div>
+    <form id="setup-totp-form" class="stack" novalidate hidden>
+      <img id="setup-qr" class="qr" alt="驗證器 App 掃描用的 QR code" width="200" height="200">
+      <details>
+        <summary>無法掃描時手動輸入</summary>
+        <code id="setup-secret" class="secret"></code>
+      </details>
+      <label for="setup-totp">App 上的驗證碼</label>
+      <input id="setup-totp" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required>
+      <button type="submit" class="primary">完成設定</button>
+    </form>
+  </section>
+</main>
+</body>
+</html>

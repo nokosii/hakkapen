@@ -1,0 +1,33 @@
+# HakkaPen：Render 部署
+
+這個版本保留目前完整介面與流程：查詢對話、自由寫字桌、七用途情境寫字桌、AI 客語草稿、散文／故事／新詩、對象與語氣、全文潤稿、預覽與還原、文字下載、四縣／海陸朗讀，以及來源不顯示於主對話的規則。
+
+## 一次部署
+
+1. 在 Render 以 Blueprint 連接 `https://github.com/nokosii/hakkapen` 的 `main`，使用根目錄 `render.yaml`。
+2. 在環境設定填入 `GEMINI_API_KEY`、原 HakkaGPT 的 `HAKKA_TESTUI_API_KEY` 與語音 `GOHAKKA_TTS_TOKEN`。不可把值寫入 Git、Dockerfile 或任何 `PUBLIC_` 變數。`HAKKA_LOCAL_API_KEY` 由 Render 自動產生。
+3. 保留 Blueprint 的持久磁碟 `/var/data`。目前 Render 持久磁碟需要付費服務，Blueprint 使用 `0.5c-512mb` 與 1 GB 磁碟；建立前可在 Dashboard 檢查費用。
+4. 服務就緒後開啟 Render 分配的網址，`/healthz` 應回傳 `ok: true`。啟動器會使用 `RENDER_EXTERNAL_URL` 設定正式網站 Origin。
+
+[Deploy to Render](https://render.com/deploy?repo=https://github.com/nokosii/hakkapen.git)
+
+## 後端與保存
+
+一個 Docker 服務啟動 Node 22 的正式 SvelteKit 前端與 Python 3.13 API，API 只綁定 `127.0.0.1`。前端使用同網域代理；不需要把使用者電腦的 localhost 暴露到網路。健康檢查與子程序退出會一起管理，關閉服務也會關閉兩個程序。
+
+Gemini（預設 `gemini-2.5-flash`，可用 `GEMINI_MODEL` 調整）處理創作與潤稿；Gemini 暫時不可用時保留既有 HakkaGPT 產稿備援。知識查詢仍優先熟語典，資料不足依序翻譯、網路。客語全文仍取自真正的翻譯工具，不由 Gemini 自行編造客語；朗讀繼續使用 GoHakka。
+
+部署包包含熟語典的 7,665 筆索引，沒有另外四份已移除的來源。啟動時將索引放到 `/var/data/hakkapen/priority-knowledge.sqlite3`，版本變更只更新知識檔。`local-chat.sqlite3`、使用者令牌對應與翻譯工具原始回應留在同一持久磁碟，不會因重新部署被知識檔覆蓋。共用用詞表是本機 canonical TSV 的原樣部署快照，放在 `deploy/render/hakka`；沒有另外編輯一套規則。
+
+不同瀏覽器由伺服器的 HttpOnly cookie 區分；Render 模式不接受前端任選他人的 user ID。本機測試帳號與舊測試入口維持本機模式，正式模式不共用 `tester-a`。匿名訪客需保留瀏覽器 cookie 才能繼續存取自己的對話；這不是跨裝置帳號系統。
+
+草稿與表單設定繼續保存在使用者自己的瀏覽器。新的 `onrender.com` 網域無法自動讀取舊 localhost 的瀏覽器儲存內容，切換前可用現有的下載／複製功能移轉。GitHub 不包含本機私人對話、翻譯留存檔、瀏覽器測試資料或任何金鑰。
+
+## 驗證
+
+- `render.yaml` 以 Render 官方 JSON schema 驗證。
+- `testui/scripts/render-production-smoke.mjs` 使用正式 Node build 與乾淨的 Python runtime，實際驗證 Gemini、翻譯、潤稿、朗讀、知識庫、七用途、訪客隔離與手機版。
+- `.github/workflows/render-ci.yml` 執行輕量後端測試、前端檢查與正式建置，並實際建置 Render Docker 映像。
+- 部署不需要安裝原始 AgentScope、PostgreSQL 或 Redis；完整上游原始碼仍保留供後續維護。
+
+參考：[Gemini generateContent](https://ai.google.dev/api/generate-content)、[Render Blueprint](https://render.com/docs/blueprint-spec)、[Render 持久磁碟](https://render.com/docs/disks)。

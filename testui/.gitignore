@@ -1,0 +1,8 @@
+node_modules
+.svelte-kit
+build
+test-results
+playwright-report
+
+# SvelteKit source (not a Python lib/ build dir)
+!src/lib/

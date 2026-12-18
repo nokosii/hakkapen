@@ -1,0 +1,37 @@
+# The test site's images use the repository root as their build context; each one has its own
+# deploy/test-site/<name>.Dockerfile.dockerignore that keeps only the directories it copies.
+# This file covers any other build from the root.
+
+# secrets (added by dockerignore-env hook)
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+
+# local state, never build input
+.git
+.worktrees
+.lat
+.cowork
+.serena
+.agents
+.claude
+.codex
+data/
+sessions/
+logs/
+docs/reports/
+
+# build outputs and caches
+**/node_modules
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/build
+**/dist
+**/.svelte-kit
+**/test-results
+**/playwright-report
+deploy/

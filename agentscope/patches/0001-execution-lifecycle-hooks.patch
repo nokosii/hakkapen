@@ -1,0 +1,778 @@
+From 3fbd3f8cea681da808c83edc15644f25f241c182 Mon Sep 17 00:00:00 2001
+From: prototype <prototype@example.invalid>
+Date: Sun, 13 Sep 2026 19:38:40 +0800
+Subject: [PATCH 1/4] feat(app): add execution lifecycle hooks
+
+---
+ src/agentscope/app/__init__.py                |  22 ++++
+ src/agentscope/app/_app.py                    |   3 +
+ src/agentscope/app/_execution.py              |  98 +++++++++++++++
+ src/agentscope/app/_lifespan.py               |   1 +
+ .../app/_manager/_wakeup_dispatcher.py        |   8 ++
+ src/agentscope/app/_router/_chat.py           |   6 +
+ src/agentscope/app/_router/_schema/_chat.py   |   9 ++
+ src/agentscope/app/_service/_chat.py          | 116 ++++++++++++++++++
+ 8 files changed, 263 insertions(+)
+ create mode 100644 src/agentscope/app/_execution.py
+
+diff --git a/src/agentscope/app/__init__.py b/src/agentscope/app/__init__.py
+index beb4ba93..039cf8e4 100644
+--- a/src/agentscope/app/__init__.py
++++ b/src/agentscope/app/__init__.py
+@@ -5,6 +5,18 @@ components and a configurable FastAPI app factory.
+ 
+ from ._app import create_app
+ from ._delivery import InboxDelivery, InboxDeliveryDecision, InboxDeliveryHook
++from ._execution import (
++    AdmissionDecision,
++    ExecutionHooks,
++    RunAdmission,
++    RunRef,
++    SessionRef,
++    StopKind,
++    StopRequest,
++    TaskRef,
++    TerminalReceipt,
++    current_run,
++)
+ from ._types import SubAgentTemplate
+ 
+ __all__ = [
+@@ -12,5 +24,15 @@ __all__ = [
+     "InboxDelivery",
+     "InboxDeliveryDecision",
+     "InboxDeliveryHook",
++    "AdmissionDecision",
++    "ExecutionHooks",
++    "RunAdmission",
++    "RunRef",
++    "SessionRef",
++    "StopKind",
++    "StopRequest",
++    "TaskRef",
++    "TerminalReceipt",
++    "current_run",
+     "SubAgentTemplate",
+ ]
+diff --git a/src/agentscope/app/_app.py b/src/agentscope/app/_app.py
+index c055e68e..688c8112 100644
+--- a/src/agentscope/app/_app.py
++++ b/src/agentscope/app/_app.py
+@@ -29,6 +29,7 @@ from ._router import (
+ from ._types import AgentMiddlewareFactory, AgentToolFactory, SubAgentTemplate
+ from .channel import ChannelBase, ChannelTypeRegistry
+ from ._delivery import InboxDeliveryHook
++from ._execution import ExecutionHooks
+ from .message_bus import MessageBus
+ from .storage import StorageBase
+ from ..agent import Agent
+@@ -97,6 +98,7 @@ def create_app(
+     custom_subagent_templates: list[SubAgentTemplate] | None = None,
+     custom_agent_cls: Type[Agent] | None = None,
+     inbox_delivery_hook: InboxDeliveryHook | None = None,
++    execution_hooks: ExecutionHooks | None = None,
+     resource_access_policy: ResourceAccessPolicyBase | None = None,
+     channels: list[Type[ChannelBase]] | None = None,
+     download_secret: str | None = None,
+@@ -295,6 +297,7 @@ def create_app(
+     # Attach shared state that lifespan and dependencies read from app.state
+     app.state.storage = storage
+     app.state.message_bus = message_bus
++    app.state.execution_hooks = execution_hooks
+     message_bus.set_inbox_delivery_hook(inbox_delivery_hook)
+     workspace_manager.bind_storage(storage)
+     app.state.workspace_manager = workspace_manager
+diff --git a/src/agentscope/app/_execution.py b/src/agentscope/app/_execution.py
+new file mode 100644
+index 00000000..34d97087
+--- /dev/null
++++ b/src/agentscope/app/_execution.py
+@@ -0,0 +1,98 @@
++"""Typed, optional execution lifecycle hooks for Agent Service.
++
++The hooks are intentionally process-local.  They expose identities and
++ordering boundaries; durable fencing and retry policy remain the embedding
++application's responsibility.
++"""
++from __future__ import annotations
++
++from contextvars import ContextVar
++from dataclasses import dataclass
++from enum import StrEnum
++from typing import Literal, Protocol
++
++
++class AdmissionDecision(StrEnum):
++    """Whether a proposed native run may enter AgentScope."""
++
++    ACCEPT = "accept"
++    DEFER = "defer"
++    REJECT = "reject"
++
++
++class StopKind(StrEnum):
++    """The execution owner addressed by a stop command."""
++
++    CHAT = "chat"
++    TASK = "task"
++
++
++@dataclass(frozen=True)
++class RunRef:
++    """Caller-assigned identity of one native execution attempt."""
++
++    run_id: str
++    request_id: str
++    owner_epoch: int
++    user_id: str
++    agent_id: str
++    session_id: str
++
++
++@dataclass(frozen=True)
++class SessionRef:
++    user_id: str
++    agent_id: str
++    session_id: str
++
++
++@dataclass(frozen=True)
++class TaskRef:
++    task_id: str
++    owner: RunRef
++    managed_run_ids: tuple[str, ...] = ()
++    managed_tool_ids: tuple[str, ...] = ()
++
++
++@dataclass(frozen=True)
++class RunAdmission:
++    ref: RunRef
++    source: Literal["chat", "wakeup", "rerun", "hitl_resume", "result_release"]
++
++
++@dataclass(frozen=True)
++class StopRequest:
++    command_id: str
++    expected: RunRef | TaskRef
++    kind: StopKind
++
++
++@dataclass(frozen=True)
++class TerminalReceipt:
++    ref: RunRef
++    outcome: Literal["completed", "interrupted", "failed"]
++    persisted: bool
++    owner_stopped: bool
++    error: str | None = None
++
++
++class ExecutionHooks(Protocol):
++    """Optional app-owned execution lifecycle collaborator."""
++
++    async def admit_run(self, admission: RunAdmission) -> AdmissionDecision:
++        """Accept, defer, or reject before a session lock is acquired."""
++
++    async def request_stop(
++        self,
++        request: StopRequest,
++    ) -> Literal["accepted", "duplicate", "stale", "already_terminal"]:
++        """Record and validate a stop request before native cancellation."""
++
++    async def acknowledge_terminal(self, receipt: TerminalReceipt) -> None:
++        """Observe a run after persistence and native execution stop."""
++
++
++current_run: ContextVar[RunRef | None] = ContextVar(
++    "agentscope_current_run",
++    default=None,
++)
+diff --git a/src/agentscope/app/_lifespan.py b/src/agentscope/app/_lifespan.py
+index 779e08c8..5f499f62 100644
+--- a/src/agentscope/app/_lifespan.py
++++ b/src/agentscope/app/_lifespan.py
+@@ -174,6 +174,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+             custom_subagent_templates=app.state.custom_subagent_templates,
+             custom_agent_cls=app.state.custom_agent_cls,
+             channel_clients=channel_clients,
++            execution_hooks=app.state.execution_hooks,
+         )
+         app.state.chat_service = chat_service
+ 
+diff --git a/src/agentscope/app/_manager/_wakeup_dispatcher.py b/src/agentscope/app/_manager/_wakeup_dispatcher.py
+index d706dc05..32b7fc79 100644
+--- a/src/agentscope/app/_manager/_wakeup_dispatcher.py
++++ b/src/agentscope/app/_manager/_wakeup_dispatcher.py
+@@ -329,12 +329,20 @@ class WakeupDispatcher:
+             return
+ 
+         try:
++            source = (
++                "hitl_resume"
++                if is_resume
++                else "rerun"
++                if is_message
++                else "wakeup"
++            )
+             self._registry.spawn(
+                 self._chat_service.run(
+                     user_id=user_id,
+                     session_id=session_id,
+                     agent_id=agent_id,
+                     input_msg=input_msg,
++                    source=source,
+                 ),
+                 session_id=session_id,
+                 name=f"{kind}-run:{session_id}",
+diff --git a/src/agentscope/app/_router/_chat.py b/src/agentscope/app/_router/_chat.py
+index ae76a39b..a7a75113 100644
+--- a/src/agentscope/app/_router/_chat.py
++++ b/src/agentscope/app/_router/_chat.py
+@@ -139,6 +139,11 @@ async def chat(
+     # New user message(s) / None — spawn directly. The registry's
+     # single-run-per-session rule is the desired double-submit guard.
+     # ------------------------------------------------------------------
++    if chat_service.execution_hooks_enabled and request.run_ref is None:
++        raise HTTPException(
++            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
++            detail="run_ref is required when execution hooks are enabled.",
++        )
+     try:
+         chat_run_registry.spawn(
+             chat_service.run(
+@@ -146,6 +151,7 @@ async def chat(
+                 session_id=request.session_id,
+                 agent_id=request.agent_id,
+                 input_msg=request.input,
++                run_ref=request.run_ref,
+             ),
+             session_id=request.session_id,
+         )
+diff --git a/src/agentscope/app/_router/_schema/_chat.py b/src/agentscope/app/_router/_schema/_chat.py
+index 5bb68a3e..9616d2df 100644
+--- a/src/agentscope/app/_router/_schema/_chat.py
++++ b/src/agentscope/app/_router/_schema/_chat.py
+@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
+ 
+ from ....message import Msg
+ from ....event import UserConfirmResultEvent, ExternalExecutionResultEvent
++from ..._execution import RunRef
+ 
+ 
+ class ChatRequest(BaseModel):
+@@ -18,6 +19,14 @@ class ChatRequest(BaseModel):
+         description="The session to send the message to.",
+     )
+ 
++    run_ref: RunRef | None = Field(
++        default=None,
++        description=(
++            "Caller-allocated execution identity. Required by deployments "
++            "that enable execution hooks for externally submitted chats."
++        ),
++    )
++
+     input: (
+         Msg
+         | list[Msg]
+diff --git a/src/agentscope/app/_service/_chat.py b/src/agentscope/app/_service/_chat.py
+index bb5a8a02..8a9d3583 100644
+--- a/src/agentscope/app/_service/_chat.py
++++ b/src/agentscope/app/_service/_chat.py
+@@ -14,6 +14,7 @@ that wants them subscribes through the
+ import asyncio
+ import inspect
+ import json
++import uuid
+ from dataclasses import dataclass
+ from typing import Literal, TYPE_CHECKING
+ 
+@@ -29,6 +30,17 @@ from .._bus_ops import (
+     register_inbox_consumer,
+ )
+ from .._delivery import InboxDeliverySource
++from .._execution import (
++    AdmissionDecision,
++    ExecutionHooks,
++    RunAdmission,
++    RunRef,
++    StopKind,
++    StopRequest,
++    TaskRef,
++    TerminalReceipt,
++    current_run,
++)
+ from ..message_bus import MessageBus, MessageBusKeys
+ from ..rag.knowledge_base_manager import KnowledgeBaseManagerBase
+ from ..channel import ChatKind
+@@ -159,6 +171,7 @@ class ChatService:
+         custom_agent_cls: type[Agent] | None = None,
+         extra_projectors: list[EventProjector] | None = None,
+         channel_clients: "ChannelClients | None" = None,
++        execution_hooks: ExecutionHooks | None = None,
+     ) -> None:
+         """Initialize chat service.
+ 
+@@ -257,6 +270,10 @@ class ChatService:
+             SubagentHitlProjector(storage),
+             *(extra_projectors or []),
+         ]
++        self._execution_hooks = execution_hooks
++        self._live_runs: dict[str, RunRef] = {}
++        self._stop_commands: set[str] = set()
++        self._execution_lock = asyncio.Lock()
+ 
+     async def run(
+         self,
+@@ -269,6 +286,9 @@ class ChatService:
+         | ExternalExecutionResultEvent
+         | UserInterruptEvent
+         | None = None,
++        *,
++        run_ref: RunRef | None = None,
++        source: Literal["chat", "wakeup", "rerun", "hitl_resume", "result_release"] = "chat",
+     ) -> None:
+         """Drive a chat run to completion.
+ 
+@@ -309,9 +329,41 @@ class ChatService:
+                   agent closes pending tool calls with interrupted
+                   results and ends the reply (Case B, no reasoning).
+         """
++        ref = run_ref or RunRef(
++            run_id=uuid.uuid4().hex,
++            request_id=uuid.uuid4().hex,
++            owner_epoch=0,
++            user_id=user_id,
++            agent_id=agent_id,
++            session_id=session_id,
++        )
++        if (ref.user_id, ref.agent_id, ref.session_id) != (
++            user_id,
++            agent_id,
++            session_id,
++        ):
++            raise ValueError("RunRef does not match the requested session.")
++        hooks = self._execution_hooks
++        if hooks is not None:
++            decision = await hooks.admit_run(RunAdmission(ref=ref, source=source))
++            if decision is not AdmissionDecision.ACCEPT:
++                return
++
++        async with self._execution_lock:
++            self._live_runs[session_id] = ref
++        token = current_run.set(ref)
++        outcome: Literal["completed", "interrupted", "failed"] = "completed"
++        persisted = True
++        error: str | None = None
+         try:
+             await self._run_impl(user_id, session_id, agent_id, input_msg)
++        except asyncio.CancelledError:
++            outcome = "interrupted"
++            raise
+         except Exception as e:
++            outcome = "failed"
++            persisted = False
++            error = str(e)
+             logger.exception(
+                 "ChatService.run failed for user_id=%s session_id=%s "
+                 "agent_id=%s, error=%s",
+@@ -320,6 +372,54 @@ class ChatService:
+                 agent_id,
+                 str(e),
+             )
++        finally:
++            current_run.reset(token)
++            async with self._execution_lock:
++                if self._live_runs.get(session_id) == ref:
++                    del self._live_runs[session_id]
++            if hooks is not None:
++                await hooks.acknowledge_terminal(
++                    TerminalReceipt(
++                        ref=ref,
++                        outcome=outcome,
++                        persisted=persisted,
++                        owner_stopped=True,
++                        error=error,
++                    ),
++                )
++
++    async def stop(self, request: StopRequest) -> Literal[
++        "accepted", "duplicate", "stale", "already_terminal"
++    ]:
++        """Stop exactly the currently-live expected chat run once.
++
++        Task cancellation remains owned by the task manager; a task request
++        is deliberately not rewritten into a session-wide interrupt here.
++        """
++        if request.kind is StopKind.TASK:
++            raise NotImplementedError("TaskRef stop is not implemented.")
++        if not isinstance(request.expected, RunRef):
++            return "stale"
++        expected = request.expected
++        async with self._execution_lock:
++            if request.command_id in self._stop_commands:
++                return "duplicate"
++            if self._live_runs.get(expected.session_id) != expected:
++                return "stale"
++            self._stop_commands.add(request.command_id)
++        if self._execution_hooks is not None:
++            decision = await self._execution_hooks.request_stop(request)
++            if decision != "accepted":
++                return decision
++        async with self._execution_lock:
++            if self._live_runs.get(expected.session_id) != expected:
++                return "stale"
++        await self._interrupt_native(
++            expected.user_id,
++            expected.session_id,
++            expected.agent_id,
++        )
++        return "accepted"
+ 
+     async def _auto_name_session(
+         self,
+@@ -645,6 +745,11 @@ class ChatService:
+             _classify_setup_error(error).message,
+         )
+ 
++    @property
++    def execution_hooks_enabled(self) -> bool:
++        """Whether callers must use identified execution controls."""
++        return self._execution_hooks is not None
++
+     async def interrupt(
+         self,
+         user_id: str,
+@@ -678,6 +783,17 @@ class ChatService:
+             LookupError:
+                 The session does not exist.
+         """
++        if self.execution_hooks_enabled:
++            raise RuntimeError("Use stop() with an expected RunRef.")
++        await self._interrupt_native(user_id, session_id, agent_id)
++
++    async def _interrupt_native(
++        self,
++        user_id: str,
++        session_id: str,
++        agent_id: str,
++    ) -> None:
++        """Native interrupt after the caller validated its expected run."""
+         session = await self._storage.get_session(
+             user_id,
+             agent_id,
+-- 
+2.39.5
+
+
+From 02227f11602e0116a9f871ae821e7349210e3140 Mon Sep 17 00:00:00 2001
+From: prototype <prototype@example.invalid>
+Date: Sun, 13 Sep 2026 19:40:57 +0800
+Subject: [PATCH 2/4] fix(app): fence execution stop and rerun
+
+---
+ src/agentscope/app/_execution.py     |  4 +++
+ src/agentscope/app/_service/_chat.py | 39 ++++++++++++++++++----------
+ 2 files changed, 30 insertions(+), 13 deletions(-)
+
+diff --git a/src/agentscope/app/_execution.py b/src/agentscope/app/_execution.py
+index 34d97087..3a2e6006 100644
+--- a/src/agentscope/app/_execution.py
++++ b/src/agentscope/app/_execution.py
+@@ -96,3 +96,7 @@ current_run: ContextVar[RunRef | None] = ContextVar(
+     "agentscope_current_run",
+     default=None,
+ )
++current_run_persisted: ContextVar[bool] = ContextVar(
++    "agentscope_current_run_persisted",
++    default=False,
++)
+diff --git a/src/agentscope/app/_service/_chat.py b/src/agentscope/app/_service/_chat.py
+index 8a9d3583..647fd179 100644
+--- a/src/agentscope/app/_service/_chat.py
++++ b/src/agentscope/app/_service/_chat.py
+@@ -40,6 +40,7 @@ from .._execution import (
+     TaskRef,
+     TerminalReceipt,
+     current_run,
++    current_run_persisted,
+ )
+ from ..message_bus import MessageBus, MessageBusKeys
+ from ..rag.knowledge_base_manager import KnowledgeBaseManagerBase
+@@ -271,8 +272,8 @@ class ChatService:
+             *(extra_projectors or []),
+         ]
+         self._execution_hooks = execution_hooks
+-        self._live_runs: dict[str, RunRef] = {}
+-        self._stop_commands: set[str] = set()
++        self._live_runs: dict[str, tuple[RunRef, asyncio.Task]] = {}
++        self._stopped_run_ids: set[str] = set()
+         self._execution_lock = asyncio.Lock()
+ 
+     async def run(
+@@ -350,8 +351,12 @@ class ChatService:
+                 return
+ 
+         async with self._execution_lock:
+-            self._live_runs[session_id] = ref
++            task = asyncio.current_task()
++            if task is None:
++                raise RuntimeError("ChatService.run requires an asyncio task.")
++            self._live_runs[session_id] = (ref, task)
+         token = current_run.set(ref)
++        persisted_token = current_run_persisted.set(False)
+         outcome: Literal["completed", "interrupted", "failed"] = "completed"
+         persisted = True
+         error: str | None = None
+@@ -373,9 +378,11 @@ class ChatService:
+                 str(e),
+             )
+         finally:
++            persisted = current_run_persisted.get()
++            current_run_persisted.reset(persisted_token)
+             current_run.reset(token)
+             async with self._execution_lock:
+-                if self._live_runs.get(session_id) == ref:
++                if self._live_runs.get(session_id, (None, None))[0] == ref:
+                     del self._live_runs[session_id]
+             if hooks is not None:
+                 await hooks.acknowledge_terminal(
+@@ -402,23 +409,21 @@ class ChatService:
+             return "stale"
+         expected = request.expected
+         async with self._execution_lock:
+-            if request.command_id in self._stop_commands:
++            live = self._live_runs.get(expected.session_id)
++            if expected.run_id in self._stopped_run_ids:
+                 return "duplicate"
+-            if self._live_runs.get(expected.session_id) != expected:
++            if live is None or live[0] != expected:
+                 return "stale"
+-            self._stop_commands.add(request.command_id)
++            self._stopped_run_ids.add(expected.run_id)
+         if self._execution_hooks is not None:
+             decision = await self._execution_hooks.request_stop(request)
+             if decision != "accepted":
+                 return decision
+         async with self._execution_lock:
+-            if self._live_runs.get(expected.session_id) != expected:
++            live = self._live_runs.get(expected.session_id)
++            if live is None or live[0] != expected:
+                 return "stale"
+-        await self._interrupt_native(
+-            expected.user_id,
+-            expected.session_id,
+-            expected.agent_id,
+-        )
++            live[1].cancel()
+         return "accepted"
+ 
+     async def _auto_name_session(
+@@ -1480,6 +1485,12 @@ class ChatService:
+                     ):
+                         released = True
+                         break
++                    if self.execution_hooks_enabled:
++                        # Release the consumer before the lock so the native
++                        # wakeup dispatcher creates a fresh, admitted run.
++                        # Continuing this loop would consume an inbox result
++                        # without another admission decision.
++                        break
+                     input_msg = None
+ 
+             finally:
+@@ -1553,11 +1564,13 @@ class ChatService:
+                 persist_task = asyncio.create_task(_persist())
+                 try:
+                     await asyncio.shield(persist_task)
++                    current_run_persisted.set(True)
+                 except asyncio.CancelledError:
+                     # Await the shielded task so the lock is only
+                     # released after storage is consistent, then
+                     # propagate to honour asyncio semantics.
+                     await persist_task
++                    current_run_persisted.set(True)
+                     raise
+ 
+                 # Still under the session lock, so this config write
+-- 
+2.39.5
+
+
+From b8a986d8897485ed1fe1b6848847617e31059cfe Mon Sep 17 00:00:00 2001
+From: prototype <prototype@example.invalid>
+Date: Sun, 13 Sep 2026 19:43:45 +0800
+Subject: [PATCH 3/4] fix(app): report failed terminal outcomes
+
+---
+ src/agentscope/app/_execution.py     |  3 +++
+ src/agentscope/app/_service/_chat.py | 31 ++++++++++++++++++++++++++++
+ 2 files changed, 34 insertions(+)
+
+diff --git a/src/agentscope/app/_execution.py b/src/agentscope/app/_execution.py
+index 3a2e6006..5d8f7aa5 100644
+--- a/src/agentscope/app/_execution.py
++++ b/src/agentscope/app/_execution.py
+@@ -100,3 +100,6 @@ current_run_persisted: ContextVar[bool] = ContextVar(
+     "agentscope_current_run_persisted",
+     default=False,
+ )
++current_run_outcome: ContextVar[Literal["completed", "interrupted", "failed"]] = (
++    ContextVar("agentscope_current_run_outcome", default="completed")
++)
+diff --git a/src/agentscope/app/_service/_chat.py b/src/agentscope/app/_service/_chat.py
+index 647fd179..2a62d724 100644
+--- a/src/agentscope/app/_service/_chat.py
++++ b/src/agentscope/app/_service/_chat.py
+@@ -40,6 +40,7 @@ from .._execution import (
+     TaskRef,
+     TerminalReceipt,
+     current_run,
++    current_run_outcome,
+     current_run_persisted,
+ )
+ from ..message_bus import MessageBus, MessageBusKeys
+@@ -357,11 +358,13 @@ class ChatService:
+             self._live_runs[session_id] = (ref, task)
+         token = current_run.set(ref)
+         persisted_token = current_run_persisted.set(False)
++        outcome_token = current_run_outcome.set("completed")
+         outcome: Literal["completed", "interrupted", "failed"] = "completed"
+         persisted = True
+         error: str | None = None
+         try:
+             await self._run_impl(user_id, session_id, agent_id, input_msg)
++            outcome = current_run_outcome.get()
+         except asyncio.CancelledError:
+             outcome = "interrupted"
+             raise
+@@ -380,6 +383,7 @@ class ChatService:
+         finally:
+             persisted = current_run_persisted.get()
+             current_run_persisted.reset(persisted_token)
++            current_run_outcome.reset(outcome_token)
+             current_run.reset(token)
+             async with self._execution_lock:
+                 if self._live_runs.get(session_id, (None, None))[0] == ref:
+@@ -554,6 +558,8 @@ class ChatService:
+             )
+             return
+ 
++        current_run_outcome.set("failed")
++
+         end_event = ReplyEndEvent(
+             session_id=session_id,
+             reply_id=reply_msg.id,
+@@ -704,6 +710,7 @@ class ChatService:
+                 Display name used in that notification. Defaults to
+                 ``agent_id`` when the agent record never loaded.
+         """
++        current_run_outcome.set("failed")
+         try:
+             reply_id = _generate_id()
+             start_event = ReplyStartEvent(
+@@ -1332,6 +1339,18 @@ class ChatService:
+                                     )
+                                 elif reply_msg is not None:
+                                     reply_msg.append_event(event)
++                                    if (
++                                        isinstance(event, ReplyEndEvent)
++                                        and event.finished_reason
++                                        is ReplyFinishedReason.ERROR
++                                    ):
++                                        current_run_outcome.set("failed")
++                                    elif (
++                                        isinstance(event, ReplyEndEvent)
++                                        and event.finished_reason
++                                        is ReplyFinishedReason.INTERRUPTED
++                                    ):
++                                        current_run_outcome.set("interrupted")
+                                 try:
+                                     await publish_session_event(
+                                         self._message_bus,
+@@ -1422,6 +1441,18 @@ class ChatService:
+                                 # see Case A above.
+                                 if reply_msg is not None:
+                                     reply_msg.append_event(event)
++                                    if (
++                                        isinstance(event, ReplyEndEvent)
++                                        and event.finished_reason
++                                        is ReplyFinishedReason.ERROR
++                                    ):
++                                        current_run_outcome.set("failed")
++                                    elif (
++                                        isinstance(event, ReplyEndEvent)
++                                        and event.finished_reason
++                                        is ReplyFinishedReason.INTERRUPTED
++                                    ):
++                                        current_run_outcome.set("interrupted")
+                                 try:
+                                     await publish_session_event(
+                                         self._message_bus,
+-- 
+2.39.5
+
+
+From a8b94f884fa95dd84d68fb45f0f19979353fc52b Mon Sep 17 00:00:00 2001
+From: prototype <prototype@example.invalid>
+Date: Sun, 13 Sep 2026 19:47:20 +0800
+Subject: [PATCH 4/4] fix(app): release rejected stop reservations
+
+---
+ src/agentscope/app/_service/_chat.py | 31 ++++++++++++++++++----------
+ 1 file changed, 20 insertions(+), 11 deletions(-)
+
+diff --git a/src/agentscope/app/_service/_chat.py b/src/agentscope/app/_service/_chat.py
+index 2a62d724..00b93741 100644
+--- a/src/agentscope/app/_service/_chat.py
++++ b/src/agentscope/app/_service/_chat.py
+@@ -275,6 +275,7 @@ class ChatService:
+         self._execution_hooks = execution_hooks
+         self._live_runs: dict[str, tuple[RunRef, asyncio.Task]] = {}
+         self._stopped_run_ids: set[str] = set()
++        self._pending_stop_run_ids: set[str] = set()
+         self._execution_lock = asyncio.Lock()
+ 
+     async def run(
+@@ -414,20 +415,28 @@ class ChatService:
+         expected = request.expected
+         async with self._execution_lock:
+             live = self._live_runs.get(expected.session_id)
+-            if expected.run_id in self._stopped_run_ids:
++            if (
++                expected.run_id in self._stopped_run_ids
++                or expected.run_id in self._pending_stop_run_ids
++            ):
+                 return "duplicate"
+             if live is None or live[0] != expected:
+                 return "stale"
+-            self._stopped_run_ids.add(expected.run_id)
+-        if self._execution_hooks is not None:
+-            decision = await self._execution_hooks.request_stop(request)
+-            if decision != "accepted":
+-                return decision
+-        async with self._execution_lock:
+-            live = self._live_runs.get(expected.session_id)
+-            if live is None or live[0] != expected:
+-                return "stale"
+-            live[1].cancel()
++            self._pending_stop_run_ids.add(expected.run_id)
++        try:
++            if self._execution_hooks is not None:
++                decision = await self._execution_hooks.request_stop(request)
++                if decision != "accepted":
++                    return decision
++            async with self._execution_lock:
++                live = self._live_runs.get(expected.session_id)
++                if live is None or live[0] != expected:
++                    return "stale"
++                self._stopped_run_ids.add(expected.run_id)
++                live[1].cancel()
++        finally:
++            async with self._execution_lock:
++                self._pending_stop_run_ids.discard(expected.run_id)
+         return "accepted"
+ 
+     async def _auto_name_session(
+-- 
+2.39.5
+
