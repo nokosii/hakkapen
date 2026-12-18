@@ -305,7 +305,7 @@
 			<Composer bind:text={draft} disabled={recoveringSession} canStop={running} stopping={!!view.stopping} onSend={send} onStop={() => chat?.stop()} />
 		{/if}
 		<footer class="footnote">
-			<p><strong>執行單位：</strong>國立聯合大學客家研究學院、<strong>智慧客家實驗室</strong> | <strong>補助單位：</strong>客家委員會</p>
+			<p class="credits"><strong class="credit-unit"><span>執行單位：</span><span>國立聯合大學客家研究學院、</span><span>智慧客家實驗室</span></strong><span class="credit-divider" aria-hidden="true">|</span><strong class="credit-unit"><span>補助單位：</span><span>客家委員會</span></strong></p>
 		</footer>
 	</main>
 </div>
@@ -313,8 +313,15 @@
 <style>
  .workspace-tabs {display:flex;gap:4px;flex-shrink:0;} .desk-toggle {flex-shrink:0;font-size:14px;} .desk-toggle.chosen {background:var(--accent-soft);border-color:var(--accent);color:var(--accent);} .draft-notice {background:var(--accent-soft);color:var(--accent);font-size:14px;}
 
-	.footnote {flex-shrink:0;text-align:center;color:var(--muted);margin:0;padding:0 16px 12px;font-size:16px;line-height:1.6;}
+	.footnote {flex-shrink:0;text-align:center;color:var(--muted);margin:0;padding:0 16px 12px;font-size:13px;font-weight:700;line-height:1.7;}
 	.footnote p {margin:0;}
+	.credits {display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:4px 8px;}
+	.credit-unit {display:flex;flex-wrap:wrap;justify-content:center;max-width:100%;font-weight:700;row-gap:2px;}
+	.credit-unit span {display:inline-block;}
+	@media(max-width:650px) {
+		.credits {flex-direction:column;align-items:center;gap:4px;}
+		.credit-divider {display:none;}
+	}
 	.app {
 		display: grid;
 		grid-template-columns: var(--sidebar) minmax(0, 1fr);
