@@ -81,7 +81,7 @@
 
 	async function recoverSession(current: ChatController, text: string | undefined) {
 		recoveringSession = true;
-		sessionNotice = '原對話已無法取得，正在建立新對話。';
+		sessionNotice = '';
 		try {
 			await current.openSession(null);
 			if (chat !== current) return;
@@ -96,7 +96,6 @@
 				return;
 			}
 			remember(current.getState().userId, id);
-			sessionNotice = '原對話已無法取得，已建立新對話。';
 			// A definite send 404 is rejected before any message is stored. Never retry network failures.
 			if (text) current.send(text);
 		} finally { recoveringSession = false; }
@@ -152,7 +151,6 @@
 		await next.openSession(known ? sessionId : null);
 		if (chat === next && next.getState().sessionsLoaded && !known) {
 			remember(userId, null);
-			if (sessionId) sessionNotice = '原對話已無法取得，可以直接提問，系統會建立新對話。';
 		}
 	}
 
