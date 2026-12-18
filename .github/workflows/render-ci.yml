@@ -25,4 +25,7 @@ jobs:
       - run: bun run check && bun run build
         working-directory: testui
       - name: Build the actual Render image
-        run: docker build -f deploy/render/Dockerfile -t hakkapen:ci .
+        run: |
+          cmp Dockerfile deploy/render/Dockerfile
+          cmp Dockerfile.dockerignore deploy/render/Dockerfile.dockerignore
+          docker build -t hakkapen:ci .

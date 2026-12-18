@@ -6,7 +6,7 @@ services:
     branch: main
     plan: 0.5c-512mb
     numInstances: 1
-    dockerfilePath: ./deploy/render/Dockerfile
+    dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /healthz
     autoDeployTrigger: commit

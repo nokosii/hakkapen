@@ -34,4 +34,4 @@ docs/reports/
 **/.svelte-kit
 **/test-results
 **/playwright-report
-deploy/
+deploy/test-site/

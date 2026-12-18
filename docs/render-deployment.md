@@ -11,6 +11,24 @@
 
 [Deploy to Render](https://render.com/deploy?repo=https://github.com/nokosii/hakkapen.git)
 
+## 手動建立 Web Service
+
+如果不用 Blueprint，而是直接建立 Web Service，請確認：
+
+| 設定 | 值 |
+| --- | --- |
+| Language / Runtime | Docker |
+| Branch | main |
+| Root Directory | 留空（儲存庫根目錄） |
+| Dockerfile Path | `./Dockerfile` |
+| Docker Build Context Directory | `.` |
+| Docker Command | 留空，使用映像內建啟動指令 |
+| Health Check Path | `/healthz` |
+
+根目錄 Dockerfile 與 `deploy/render/Dockerfile` 相同，兩個入口都支援。CI 使用預設的 `docker build .` 驗證。不要將 Root Directory 設成 `testui` 或 `deploy/render`，因為建置需要整個儲存庫的前端、後端與熟語典。
+
+若遇到 `failed to read dockerfile: open Dockerfile: no such file or directory`，請先確認部署的是包含根目錄 Dockerfile 的最新 main 提交，並套用上表設定後重新部署。
+
 ## 後端與保存
 
 一個 Docker 服務啟動 Node 22 的正式 SvelteKit 前端與 Python 3.13 API，API 只綁定 `127.0.0.1`。前端使用同網域代理；不需要把使用者電腦的 localhost 暴露到網路。健康檢查與子程序退出會一起管理，關閉服務也會關閉兩個程序。
