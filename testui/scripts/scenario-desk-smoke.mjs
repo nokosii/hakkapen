@@ -15,7 +15,8 @@ try {
  await page.getByRole('button', { name: '情境寫字桌', exact: true }).click();
  await expect(page.getByTestId('scenario-desk')).toBeVisible();
  const desk = page.getByTestId('scenario-desk');
- const uses = [['vocabulary', '詞彙查詢'], ['sentence', '文句翻譯'], ['grammar', '語法查詢'], ['examples', '造句'], ['daily', '日常生活翻譯'], ['literature', '文學創作'], ['research', '研究輔助']];
+ const uses = [['vocabulary', '詞彙查詢'], ['sentence', '文句翻譯'], ['grammar', '語法查詢'], ['examples', '造句'], ['daily', '日常生活翻譯'], ['literature', '文學創作'], ['research', '研究輔助'], ['history', '客家文史典故']];
+ await expect(desk.getByRole('group', { name: '八種用法' }).getByRole('button')).toHaveCount(8);
  await expect(desk.getByTestId('prepare-prompt')).toBeDisabled();
  for (const [id, name] of uses) {
   await desk.getByTestId('use-' + id).click();

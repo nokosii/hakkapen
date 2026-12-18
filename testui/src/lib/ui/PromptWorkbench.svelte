@@ -48,9 +48,9 @@
  }
 </script>
 
-<section class="prompt-workbench" aria-label="HakkaGPT七種用法" data-testid="prompt-workbench">
+<section class="prompt-workbench" aria-label="HakkaGPT八種用法" data-testid="prompt-workbench">
  <div class="heading"><span class="step">01 · 選擇用途</span><h3>今天想用 HakkaGPT 做什麼？</h3><p>選一種用途，填入腔調、情境與內容，再預覽你的提示詞。</p></div>
- <div class="uses" role="group" aria-label="七種用法">
+ <div class="uses" role="group" aria-label="八種用法">
   {#each writingUses as use}<button type="button" aria-pressed={task === use.id} class:chosen={task === use.id} onclick={() => choose(use.id)} data-testid={'use-' + use.id}><strong>{use.title}</strong><span>{use.detail}</span></button>{/each}
  </div>
  <div class="builder">

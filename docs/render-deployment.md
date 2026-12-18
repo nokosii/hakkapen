@@ -1,6 +1,6 @@
 # HakkaPen：Render 部署
 
-這個版本保留目前完整介面與流程：查詢對話、自由寫字桌、七用途情境寫字桌、AI 客語草稿、散文／故事／新詩、對象與語氣、全文潤稿、預覽與還原、文字下載、四縣／海陸朗讀，以及來源不顯示於主對話的規則。
+這個版本保留目前完整介面與流程：查詢對話、自由寫字桌、八用途情境寫字桌、AI 客語草稿、散文／故事／新詩、對象與語氣、全文潤稿、預覽與還原、文字下載、四縣／海陸朗讀，以及來源不顯示於主對話的規則。
 
 ## 一次部署
 
@@ -46,7 +46,7 @@ Gemini（預設 `gemini-2.5-flash`，可用 `GEMINI_MODEL` 調整）處理創作
 ## 驗證
 
 - `render.yaml` 以 Render 官方 JSON schema 驗證。
-- `testui/scripts/render-production-smoke.mjs` 使用正式 Node build 與乾淨的 Python runtime，實際驗證 Gemini、翻譯、潤稿、朗讀、知識庫、七用途、訪客隔離與手機版。
+- `testui/scripts/render-production-smoke.mjs` 使用正式 Node build 與乾淨的 Python runtime，實際驗證 Gemini、翻譯、潤稿、朗讀、知識庫、八用途、訪客隔離與手機版。
 - `.github/workflows/render-ci.yml` 執行輕量後端測試、前端檢查與正式建置，並實際建置 Render Docker 映像。
 - 部署不需要安裝原始 AgentScope、PostgreSQL 或 Redis；完整上游原始碼仍保留供後續維護。
 
