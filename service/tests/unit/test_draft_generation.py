@@ -1,9 +1,16 @@
 import json
 import pytest
 
-from hakka_service.draft_generation import HakkaDraftGenerator, traditional_hakka, translation_segments
+from hakka_service.draft_generation import HakkaDraftGenerator, traditional_hakka, translation_segments, shared_overrides
 from hakka_service.local_pipeline import Answer
 from hakka_service.writing import WritingUnavailable
+
+
+def test_contextual_pronouns_never_enter_global_replacement_table(tmp_path, monkeypatch):
+    (tmp_path / 'hakka_manual_overrides.tsv').write_text(
+        'zh\thak\tnote\n我們\t𫣆\t舊規則\n𠊎兜\t𫣆\t舊規則\n我們（不包含聽話者）\t𠊎兜\t依語境\n覺得\t試著\t固定用詞\n', encoding='utf-8')
+    monkeypatch.setenv('HAKKA_SHARED_RULES_DIR', str(tmp_path))
+    assert shared_overrides() == {'覺得': '試著'}
 
 
 class Knowledge:

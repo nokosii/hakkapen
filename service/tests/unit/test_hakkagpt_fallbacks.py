@@ -5,6 +5,51 @@ import pytest
 from hakka_service.hakkagpt_fallbacks import HakkaGPTFallbacks
 from hakka_service.local_pipeline import LocalPipeline
 from hakka_service.answer_text import direct_answer
+from hakka_service.pronoun_rules import PRONOUN_RULE, review_pronouns
+
+
+@pytest.mark.parametrize('source,raw,corrected', [
+    ('我對鄰居說我們這一家三口明天回老家，不包含鄰居。', '𫣆天光日轉屋下。', '𠊎兜天光日轉屋下。'),
+    ('我邀請你，我們兩個明天一起去。', '𠊎兜天光日共下去。', '𫣆天光日共下去。'),
+    ('前一句我們指我家，不含你；後一句我們指我和你。', '𫣆先食飯，𠊎兜再去行。', '𠊎兜先食飯，𫣆兜再去行。'),
+])
+async def test_pronoun_review_preserves_everything_except_contextual_plural_forms(source, raw, corrected):
+    async def compose(prompt):
+        assert PRONOUN_RULE in prompt and source in prompt
+        return json.dumps({'text': corrected, 'needs_context': False}), [], [], {}
+    text, review = await review_pronouns(source, raw, compose, '四縣')
+    assert text == corrected and review == {'status': 'reviewed', 'changed': True}
+
+
+@pytest.mark.parametrize('raw,invalid', [
+    ('𫣆天光日轉屋下。', '𠊎兜今晡日轉屋下。'),  # Changing time is forbidden.
+    ('𠊎天光日轉屋下。', '𫣆天光日轉屋下。'),  # Singular is not plural.
+    ('𫣆天光日轉屋下。', '𠊎等天光日轉屋下。'),  # South Sixian cannot leak into Sixian.
+])
+async def test_pronoun_review_rejects_unrelated_or_wrong_dialect_edits(raw, invalid):
+    async def compose(_): return json.dumps({'text': invalid, 'needs_context': False}), [], [], {}
+    text, review = await review_pronouns('我們的說法', raw, compose, '四縣')
+    assert text == raw and review['status'] == 'unavailable'
+
+
+async def test_ambiguous_we_requests_context_instead_of_proceeding_to_web():
+    client, seen = remote('hakka_translate', '客語（四縣）：𫣆天光日出發。')
+    async def compose(_): return json.dumps({'text': '𫣆天光日出發。', 'needs_context': True}), [], [], {}
+    client.pronoun_reviewer = compose
+    result = await client.translate('請把「我們明天出發」翻成客語')
+    assert result.adequate and result.status == 'clarification'
+    assert '包含聽話者嗎' in result.text and not result.units
+    assert PRONOUN_RULE in json.loads(seen[1].content)['text']
+
+
+async def test_passage_translation_keeps_raw_tool_evidence_after_pronoun_correction():
+    client, _ = remote('hakka_translate', '客語（四縣）：𫣆天光日出發。')
+    async def compose(_): return json.dumps({'text': '𠊎兜天光日出發。', 'needs_context': False}), [], [], {}
+    client.pronoun_reviewer = compose
+    result = await client.translate_passage('我們家明天出發，不包括聽話者。')
+    assert result.text == '𠊎兜天光日出發。' and result.adequate
+    assert result.evidence['raw_translation'] == ['客語（四縣）：𫣆天光日出發。']
+    assert result.evidence['pronoun_review']['changed'] is True
 
 
 def remote(tool, output, reply='**直接答案**\n來源：https://example.test/source'):

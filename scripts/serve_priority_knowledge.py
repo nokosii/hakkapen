@@ -93,6 +93,7 @@ if __name__ == '__main__':
     remote = HakkaGPTFallbacks(os.environ.get('HAKKA_TESTUI_GATEWAY_URL','https://hakkagpt.ouob.net'),
                               os.environ.get('HAKKA_TESTUI_API_KEY',''))
     composer = GeminiComposer(os.environ['GEMINI_API_KEY'], os.environ.get('GEMINI_MODEL', 'gemini-2.5-flash'), fallback=remote.compose).compose if os.environ.get('GEMINI_API_KEY') else remote.compose
+    remote.pronoun_reviewer = composer
     uvicorn.run(create_app(args.database,translate=remote.translate,search=remote.search,compose=composer,
                           translate_passage=remote.translate_passage,local_api_key=os.environ.get('HAKKA_LOCAL_API_KEY','local-prototype')),
                 host='127.0.0.1',port=args.port,access_log=False)

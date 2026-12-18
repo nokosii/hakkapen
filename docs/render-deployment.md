@@ -51,7 +51,13 @@ Gemini（預設 `gemini-2.5-flash`，可用 `GEMINI_MODEL` 調整）處理創作
 - 部署不需要安裝原始 AgentScope、PostgreSQL 或 Redis；完整上游原始碼仍保留供後續維護。
 
 參考：[Gemini generateContent](https://ai.google.dev/api/generate-content)、[Render Blueprint](https://render.com/docs/blueprint-spec)、[Render 持久磁碟](https://render.com/docs/disks)。
-# 對話保存與失效復原
+## 「我們」的翻譯規則
+
+部署版與共用資料夾的 `pronoun_rules.txt` 同步：不包含聽話者用「𠊎兜」（南四縣腔也可用「𠊎等」）；包含聽話者用「𫣆／𫣆兜」。一般四縣與海陸翻譯不會自動套用南四縣的「𠊎等」。
+
+翻譯後如涉及第一人稱複數，使用原文語境進行代詞校對，只接受這些複數形式間的修改，保留 GoHakka 原始輸出供查核。語境不明時，對話先詢問是否包含聽話者；AI 草稿則保留原稿，提示補充說話對象。潤稿與原意審查也會收到相同規則，既有詞彙替換表不再對「我們」作固定替換。校對服務不可用時保留原翻譯，不做機械替換。
+
+## 對話保存與失效復原
 
 手動建立 Render Web Service 時，也必須在 Disks 掛載 `/var/data`，並設定 `HAKKA_DATA_DIR=/var/data/hakkapen`。只有設定環境變數不會建立磁碟。未掛載時，重新部署可能清空對話紀錄；已遺失的紀錄無法由前端還原。
 
