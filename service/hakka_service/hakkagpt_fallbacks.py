@@ -7,12 +7,15 @@ when persisted remote tool records match that stage. Credentials stay server-sid
 import json
 import re
 import uuid
+import logging
 
 import httpx
 
 from .answer_text import direct_answer
 from .local_pipeline import Answer
 from .retrieval_queries import retrieval_queries, literal_translation_request
+
+log = logging.getLogger(__name__)
 
 
 def text_of(value):
@@ -28,6 +31,30 @@ class HakkaGPTFallbacks:
         self.base = base_url.rstrip('/')
         self.key = api_key
         self.transport = transport
+
+    def _failure(self, stage, error):
+        status = getattr(getattr(error, 'response', None), 'status_code', None)
+        kind = 'unauthorized' if status in {401, 403} else 'rate_limited' if status == 429 else 'timeout' if isinstance(error, httpx.TimeoutException) else 'unavailable'
+        log.warning('hakkagpt_fallback_failed stage=%s status=%s kind=%s', stage, status, kind)
+        return Answer('', status=kind, evidence={'provider': 'hakkagpt_api', 'stage': stage, 'http_status': status, 'error': kind})
+
+    def _tool_failure(self, outputs, evidence):
+        combined = '\n'.join(outputs)
+        code = re.search(r'(?:HTTP\s*(?:錯誤)?\s*[:：]?\s*|status[=: ]+)(401|403|429|5\d\d)', combined, re.I)
+        status = int(code[1]) if code else None
+        kind = 'unauthorized' if status in {401, 403} else 'rate_limited' if status == 429 else 'unavailable'
+        log.warning('hakkagpt_tool_result_unavailable status=%s kind=%s', status, kind)
+        return Answer('', status=kind, evidence={**evidence, 'http_status': status, 'error': 'tool_result_unavailable'})
+
+    async def _retry_transient(self, operation, question):
+        first = await operation(question)
+        if first.status not in {'unavailable', 'timeout', 'rate_limited', 'invalid_response'}:
+            return first
+        second = await operation(question)
+        second.evidence = {**second.evidence, 'attempts': [
+            {'status': first.status, 'http_status': first.evidence.get('http_status')},
+            {'status': second.status, 'http_status': second.evidence.get('http_status')} ]}
+        return second
 
     async def compose(self, prompt):
         return await self._ask(prompt, clean=False)
@@ -91,10 +118,13 @@ class HakkaGPTFallbacks:
             if len(translated) != 1 or not translated[0]:
                 return Answer('', status='invalid_translation', evidence=evidence)
             return Answer(translated[0], adequate=True, status='translated', evidence=evidence)
-        except (httpx.HTTPError, ValueError, KeyError):
-            return Answer('', status='translation_unavailable')
+        except (httpx.HTTPError, ValueError, KeyError) as error:
+            return self._failure('translate_passage', error)
 
     async def translate(self, question):
+        return await self._retry_transient(self._translate, question)
+
+    async def _translate(self, question):
         if not self.key: return Answer('翻譯備援尚未設定。')
         direct = literal_translation_request(question)
         if re.search(r'不同腔調|各腔調|多種腔調|熟語典|形容.+有哪些', question): direct = False
@@ -110,21 +140,25 @@ class HakkaGPTFallbacks:
         )
         try:
             _, calls, results, evidence = await self._ask(prompt)
-            if not calls or any(name not in {'hakka_translate','hakka_to_chinese'} for name in calls):
+            if not calls: return Answer('', status='invalid_response', evidence=evidence)
+            if any(name not in {'hakka_translate','hakka_to_chinese'} for name in calls):
                 return Answer('備援工具順序不符。', status='order_violation', evidence=evidence)
             translations = [text_of(block.get('output')) for block in results
                             if block.get('name') in {'hakka_translate','hakka_to_chinese'}]
             valid = [text for text in translations if re.match(r'^(?:客語(?:（[^）]+）)?|華語)：',text.strip())]
-            if not valid: return Answer('翻譯備援沒有提供有效結果。', evidence=evidence)
+            if not valid: return self._tool_failure(translations, evidence)
             text = direct_answer('\n'.join(valid))
             translated = re.sub(r'^客語(?:（[^）]+）)?：', '', text).strip()
             units = [{'index':0,'language':'hak' if text.startswith('客語') else 'zh','dialect':'sixian','text':translated}]
             # A translated term is context, not an answer to a culture/science question.
             return Answer(translated, adequate=direct, status='translated' if direct else 'translated_context', units=units, evidence=evidence)
-        except (httpx.HTTPError, ValueError, KeyError):
-            return Answer('翻譯備援暫時無法取得回覆。')
+        except (httpx.HTTPError, ValueError, KeyError) as error:
+            return self._failure('translation', error)
 
     async def search(self, question):
+        return await self._retry_transient(self._search, question)
+
+    async def _search(self, question):
         if not self.key: return Answer('網路備援尚未設定。')
         intent = '' if literal_translation_request(question) else (
             '若是「客語怎麼說／有哪些說法」問題，應找意思相對應的既有客語詞彙與熟語，'
@@ -139,16 +173,26 @@ class HakkaGPTFallbacks:
         )
         try:
             reply, calls, results, evidence = await self._ask(prompt)
-            if not calls or any(name not in {'search_web','read_url'} for name in calls):
+            if not calls: return Answer('', status='invalid_response', evidence=evidence)
+            if any(name not in {'search_web','read_url'} for name in calls):
                 return Answer('備援工具順序不符。', status='order_violation', evidence=evidence)
-            sources = []
+            sources = []; valid_results = False; nonempty_results = False; outputs = []
             for block in results:
                 if block.get('name') != 'search_web': continue
-                try: rows = json.loads(text_of(block.get('output')))
+                output = text_of(block.get('output')); outputs.append(output)
+                try: rows = json.loads(output)
                 except (ValueError, TypeError): continue
+                if isinstance(rows, dict):
+                    rows = rows.get('results', rows.get('data', rows))
+                    if isinstance(rows, dict): rows = rows.get('results', rows)
                 if isinstance(rows, list):
+                    valid_results = True
+                    nonempty_results = nonempty_results or bool(rows)
                     sources.extend(row for row in rows if isinstance(row,dict) and row.get('url') and row.get('snippet'))
-            if not reply or not sources: return Answer('網路查詢沒有找到足夠資料。', status='no_match', evidence=evidence)
+            if not valid_results: return self._tool_failure(outputs, evidence)
+            if nonempty_results and not sources: return Answer('', status='invalid_response', evidence=evidence)
+            if sources and not reply: return Answer('', status='invalid_response', evidence=evidence)
+            if not sources: return Answer('網路查詢沒有找到足夠資料。', status='no_match', evidence=evidence)
             return Answer(reply, sources, True, 'found', evidence=evidence)
-        except (httpx.HTTPError, ValueError, KeyError):
-            return Answer('網路備援暫時無法取得回覆。')
+        except (httpx.HTTPError, ValueError, KeyError) as error:
+            return self._failure('web', error)

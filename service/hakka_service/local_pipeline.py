@@ -52,17 +52,21 @@ class LocalPipeline:
         if result.adequate: return result, trace
 
         async def translate():
-            if self.translate is None: return Answer('翻譯服務尚未設定。')
+            if self.translate is None: return Answer('翻譯服務尚未設定。', status='not_configured')
             return await self.translate(question)
         translated = await run('hakka_translate', translate)
         if translated.status == 'order_violation': return Answer('備援服務暫時無法依指定順序處理，請稍後重試。', status='insufficient'), trace
         if translated.adequate: return translated, trace
 
         async def search():
-            if self.search is None: return Answer('網路搜尋服務尚未設定。')
+            if self.search is None: return Answer('網路搜尋服務尚未設定。', status='not_configured')
             return await self.search(question)
         web = await run('search_web', search)
         if web.adequate: return web, trace
+        if web.status in {'unauthorized', 'unavailable', 'timeout', 'rate_limited', 'invalid_response', 'not_configured'}:
+            return Answer('知識庫目前沒有對應資料，網路備援服務連線或授權失敗，暫時無法完成回答。請稍後重試。', status='service_unavailable'), trace
+        if web.status == 'order_violation':
+            return Answer('備援服務未能依指定的查詢流程完成，請稍後重試。', status='service_unavailable'), trace
         # Do not claim a source was queried successfully just because it was attempted.
         return Answer('目前查不到足夠資料，暫時無法可靠回答這個問題。請換個說法或補充細節。', status='insufficient'), trace
 

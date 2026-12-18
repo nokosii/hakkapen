@@ -17,13 +17,24 @@ def literal_translation_request(question: str) -> bool:
 
 def meaning_target(question: str) -> str:
     query = question.strip()
+    # The scenario desk puts the user's actual material after this label.
+    material = re.search(r'(?:^|\n)我的內容[：:]\s*(.+)$', query, re.S)
+    if material:
+        query = material.group(1).strip()
     quoted = re.search(r'[「『\"“](.+?)[」』\"”]', query, re.S)
     if quoted:
         return quoted.group(1).strip()
-    framed = re.search(r"(?:中|裡|裏)?形容(.+?)(?:的客語|的客家話|的熟語|的說法|有哪些|有哪幾)", query)
+    query = re.sub(r'^(?:請問|我想問|請教|請)(?:一下)?\s*', '', query)
+    framed = re.search(r"(?:中|裡|裏)?形容(?!詞)(.+?)(?:的客語|的客家話|的熟語|的說法|有哪些|有哪幾)", query)
     if framed:
         return framed.group(1).strip(' 「」『』？?，,')
     language = r'(?:客家話|客家語|客語|客話)'
+    describing = r'(?:形容(?!詞)|描述|表達)'
+    description = re.match(
+        rf'^(?:(?:(?:如何|怎麼|怎樣)\s*(?:用|以)\s*{language}|(?:用|以)?\s*{language}\s*(?:要|可以)?\s*(?:如何|怎麼|怎樣)?)\s*(?:來)?\s*)?{describing}\s*[:：]?\s*(.+)$', query)
+    if description:
+        query = description.group(1)
+        query = re.sub(r'(?:的)?(?:詞彙|詞語|熟語|說法)[？?。]*$', '', query)
     saying = r'(?:怎麼說|怎麼講|如何說|如何講|如何表達|怎麼表達)'
     prefix = re.match(rf'^(?:請問|請|用|以)?\s*{language}\s*(?:可以)?{saying}\s*[:：]?\s*(.+)$', query)
     if prefix:

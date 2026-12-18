@@ -40,9 +40,9 @@ async def test_insufficient_translation_reaches_web_in_order():
 
 async def test_all_missing_sources_do_not_invent_an_answer():
     result,trace=await LocalPipeline(EmptyKnowledge()).answer('查詢',lambda *args:stages([],*args))
-    assert not result.adequate and result.status=='insufficient'
+    assert not result.adequate and result.status=='service_unavailable'
     assert [row['stage'] for row in trace] == ['mcp__ragflow__ragflow_retrieval','hakka_translate','search_web']
-    assert '暫時無法可靠回答' in result.text
+    assert '服務連線或授權失敗' in result.text
 
 
 async def test_local_protocol_persists_replays_and_isolates_users(tmp_path):

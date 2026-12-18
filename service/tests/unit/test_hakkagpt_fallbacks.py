@@ -85,3 +85,44 @@ def test_answer_cleanup_preserves_meaning_but_hides_source_annotations():
     assert direct_answer('**火缽添油**\n喻火上加油。[1]\n來源：字典，第1255列。')=='火缽添油\n喻火上加油。'
     assert direct_answer('答案\n\n參考資料\nhttps://example.test')=='答案'
     assert direct_answer('火缽添油，形容火上加油。來源：熟語典。')=='火缽添油，形容火上加油。'
+
+
+async def test_service_authorization_errors_are_not_reported_as_no_dictionary_evidence():
+    from hakka_service.local_pipeline import Answer
+    class EmptyKnowledge:
+        available = True
+        def search(self, question): return []
+    remote = HakkaGPTFallbacks('https://hakkagpt.test', 'fixture-secret', transport=httpx.MockTransport(lambda _: httpx.Response(401, json={'error': 'invalid_key'})))
+    async def stage(*_): pass
+    answer, trace = await LocalPipeline(EmptyKnowledge(), translate=remote.translate, search=remote.search).answer('詔安有關雞酒的習俗', stage)
+    assert answer.status == 'service_unavailable' and '授權失敗' in answer.text
+    assert '請換個說法' not in answer.text
+    assert [item['stage'] for item in trace] == ['mcp__ragflow__ragflow_retrieval', 'hakka_translate', 'search_web']
+    assert trace[-1]['evidence']['http_status'] == 401
+    assert 'fixture-secret' not in json.dumps(trace)
+
+
+async def test_failed_search_tool_is_not_misreported_as_an_empty_search():
+    client, seen = remote('search_web', '網路搜尋目前沒有可用的服務或查詢失敗。')
+    result = await client.search('詔安有關雞酒的習俗')
+    assert not result.adequate and result.status == 'unavailable'
+    assert len(seen) == 6  # One bounded retry, each with its own session.
+    assert len(result.evidence['attempts']) == 2
+
+
+async def test_transient_search_failure_recovers_before_reporting_failure():
+    client, _ = remote('search_web', '[]')
+    answers = [('', ['search_web'], [{'name': 'search_web', 'output': '網路服務暫時無法使用。'}], {}),
+               ('依搜尋資料整理的習俗說明', ['search_web'], [{'name': 'search_web', 'output': json.dumps({'results': [{'url': 'https://example.test/custom', 'snippet': '實際文化資料'}]})}], {})]
+    async def ask(*_, **__): return answers.pop(0)
+    client._ask = ask
+    result = await client.search('詔安有關雞酒的習俗')
+    assert result.adequate and result.status == 'found'
+    assert [row['status'] for row in result.evidence['attempts']] == ['unavailable', 'found']
+
+
+async def test_genuine_empty_search_does_not_retry_or_invent_an_answer():
+    client, seen = remote('search_web', '[]')
+    result = await client.search('不存在的資料')
+    assert result.status == 'no_match' and not result.adequate
+    assert len(seen) == 3
