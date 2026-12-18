@@ -52,6 +52,17 @@ async def test_passage_translation_keeps_raw_tool_evidence_after_pronoun_correct
     assert result.evidence['pronoun_review']['changed'] is True
 
 
+async def test_duplicate_tool_translations_are_displayed_only_once():
+    client, _ = remote('hakka_translate', '')
+    async def ask(*_, **__):
+        return '', ['hakka_translate', 'hakka_translate'], [
+            {'name': 'hakka_translate', 'output': '客語：𫣆共下去。'},
+            {'name': 'hakka_translate', 'output': '客語（四縣）：𫣆共下去。'}], {}
+    client._ask = ask
+    result = await client.translate('請把「我們一起去」翻成客語')
+    assert result.text == '𫣆共下去。'
+
+
 def remote(tool, output, reply='**直接答案**\n來源：https://example.test/source'):
     seen=[]
     def handler(request):

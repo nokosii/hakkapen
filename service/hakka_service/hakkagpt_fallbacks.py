@@ -118,6 +118,7 @@ class HakkaGPTFallbacks:
                 if not match or (match[1] and match[1] != labels[dialect]):
                     return Answer('', status='invalid_translation', evidence=evidence)
                 translated.append(match[2].strip())
+            translated = list(dict.fromkeys(translated))
             if len(translated) != 1 or not translated[0]:
                 return Answer('', status='invalid_translation', evidence=evidence)
             text, review = await review_pronouns(text, translated[0], self.pronoun_reviewer, labels[dialect])
@@ -153,6 +154,9 @@ class HakkaGPTFallbacks:
             translations = [text_of(block.get('output')) for block in results
                             if block.get('name') in {'hakka_translate','hakka_to_chinese'}]
             valid = [text for text in translations if re.match(r'^(?:客語(?:（[^）]+）)?|華語)：',text.strip())]
+            # Repeated tool calls sometimes return the same sentence under different labels.
+            valid = list({(text.strip().startswith('客語'), re.sub(r'^(?:客語(?:（[^）]+）)?|華語)：\s*', '', direct_answer(text))): text
+                          for text in valid}.values())
             if not valid: return self._tool_failure(translations, evidence)
             text = direct_answer('\n'.join(valid))
             translated = re.sub(r'^客語(?:（[^）]+）)?：', '', text).strip()
