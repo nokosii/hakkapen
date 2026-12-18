@@ -18,5 +18,9 @@ request = Request(base + '/testui/token', data=b'{"user_id":"smoke-user"}', head
 with client.open(request, timeout=10) as response: identity = json.load(response)
 assert identity['user_id'].startswith('visitor-') and identity['token']
 request = Request(base + '/api/v2/assistant/sessions', headers={'Authorization': 'Bearer ' + identity['token']})
-with client.open(request, timeout=10) as response: assert 'items' in json.load(response)
+with client.open(request, timeout=10) as response: assert isinstance(json.load(response), list)
+request = Request(base + '/api/v2/assistant/sessions', data=b'{}', headers={'Authorization': 'Bearer ' + identity['token'], 'Content-Type': 'application/json'})
+with client.open(request, timeout=10) as response: session = json.load(response)['session_id']
+request = Request(base + f'/api/v2/assistant/sessions/{session}/messages', headers={'Authorization': 'Bearer ' + identity['token']})
+with client.open(request, timeout=10) as response: assert json.load(response)['items'] == []
 print('Container readiness, anonymous identity and private API authentication passed.')
