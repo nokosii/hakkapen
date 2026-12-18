@@ -304,14 +304,17 @@
 			{/if}
 			<Composer bind:text={draft} disabled={recoveringSession} canStop={running} stopping={!!view.stopping} onSend={send} onStop={() => chat?.stop()} />
 		{/if}
-		<p class="footnote">AI 回覆可能有誤，重要資訊請再次確認。</p>
+		<footer class="footnote">
+			<p><strong>執行單位：</strong>國立聯合大學客家研究學院、<strong>智慧客家實驗室</strong> | <strong>補助單位：</strong>客家委員會</p>
+		</footer>
 	</main>
 </div>
 
 <style>
  .workspace-tabs {display:flex;gap:4px;flex-shrink:0;} .desk-toggle {flex-shrink:0;font-size:14px;} .desk-toggle.chosen {background:var(--accent-soft);border-color:var(--accent);color:var(--accent);} .draft-notice {background:var(--accent-soft);color:var(--accent);font-size:14px;}
 
-	.footnote {text-align:center;color:var(--muted);margin:0;padding:0 16px 12px;font-size:16px;}
+	.footnote {flex-shrink:0;text-align:center;color:var(--muted);margin:0;padding:0 16px 12px;font-size:16px;line-height:1.6;}
+	.footnote p {margin:0;}
 	.app {
 		display: grid;
 		grid-template-columns: var(--sidebar) minmax(0, 1fr);
