@@ -3,15 +3,12 @@
 	import {
 		createApi,
 		createChat,
-		createVoice,
 		AgentApiError,
 		tokenCache,
 		USER_ID_PATTERN,
 		type ChatController,
 		type ChatState,
-		type UserToken,
-		type VoiceController,
-		type VoiceState
+		type UserToken
 	} from '@aihakkalab/agent-client';
 	import Badge from '$lib/ui/Badge.svelte';
 	import Composer from '$lib/ui/Composer.svelte';
@@ -20,7 +17,6 @@
 	import QueuePanel from '$lib/ui/QueuePanel.svelte';
 	import Sidebar from '$lib/ui/Sidebar.svelte';
 	import Transcript from '$lib/ui/Transcript.svelte';
-	import VoicePanel from '$lib/ui/VoicePanel.svelte';
 	import Welcome from '$lib/ui/Welcome.svelte';
 	import ConversationWelcome from '$lib/ui/ConversationWelcome.svelte';
 	import ScenarioDesk from '$lib/ui/ScenarioDesk.svelte';
@@ -37,8 +33,6 @@
 
 	let chat: ChatController | null = null;
 	let view = $state<ChatState | null>(null);
-	let voice: VoiceController | null = null;
-	let voiceView = $state<VoiceState | null>(null);
 	let drawerOpen = $state(false);
 	let workspace = $state<'conversation' | 'free' | 'scenario'>('conversation');
 	let deskNotice = $state('');
@@ -128,7 +122,6 @@
 	}
 
 	async function connect(userId: string, sessionId: string | null = null) {
-		voice?.dispose();
 		chat?.dispose();
 		const api = createApi({ baseUrl: '', getToken: tokenCache(mint(userId)) });
 		const next = createChat({ api, userId });
@@ -137,13 +130,6 @@
 			view = state;
 		});
 		view = next.getState();
-		// Voice keeps its language choice across users; everything else starts fresh.
-		const nextVoice = createVoice({ api, chat: next, language: voiceView?.language });
-		voice = nextVoice;
-		nextVoice.subscribe((state) => {
-			voiceView = state;
-		});
-		voiceView = nextVoice.getState();
 		remember(userId, sessionId);
 		await next.refreshSessions();
 		if (chat !== next) return;
@@ -202,7 +188,6 @@
 		return () => removeEventListener('offline', offline);
 	});
 	onDestroy(() => {
-		voice?.dispose();
 		chat?.dispose();
 	});
 
@@ -210,8 +195,7 @@
 	const running = $derived(
 		!!view && (view.queue.some((r) => r.status === 'running') || view.turns.some((t) => t.status === 'running'))
 	);
-	const voiceOn = $derived(!!voiceView && voiceView.phase !== 'off' && voiceView.phase !== 'ended');
-	const live = $derived((!!view && view.turns.some((t) => t.phase !== 'done')) || voiceOn);
+	const live = $derived(!!view && view.turns.some((t) => t.phase !== 'done'));
 	const recovering = $derived(!!view && view.turns.some((t) => t.phase === 'recovering' || t.phase === 'polling'));
 	const stopResult = $derived(view?.lastStop ? stopLabel(view.lastStop.outcome) : null);
 </script>
@@ -250,9 +234,8 @@
 						class="ghost"
 						onclick={() => {
 							chat?.dropConnections();
-							void voice?.dropConnection();
 						}}
-						title="中斷目前的串流與語音連線，測試自動恢復" data-testid="drop-connection"><Icon name="plug" /><span class="drop-label">模擬斷線</span></button>
+						title="中斷目前的串流，測試自動恢復" data-testid="drop-connection"><Icon name="plug" /><span class="drop-label">模擬斷線</span></button>
 				{/if}
 			</div>
 		</header>
@@ -281,22 +264,10 @@
 				turns={view.turns}
 				notices={view.notices}
 				stoppingId={view.stopping?.requestId ?? null}
-				interrupted={voiceView?.interrupted ?? []}
 				onLoadOlder={() => chat?.loadOlder()}
 			/>
 			{/if}
 			<QueuePanel queue={view.queue} busy={promoting} onPromote={promote} />
-			{#if voiceView && view.sessionId}
-				<VoicePanel
-					voice={voiceView}
-					onStart={() => voice?.start()}
-					onStop={() => voice?.stop()}
-					onLanguage={(language) => voice?.setLanguage(language)}
-					onMicrophone={(on) => voice?.setMicrophone(on)}
-					onResumeAudio={() => voice?.resumeAudio()}
-					onClearError={() => voice?.clearError()}
-				/>
-			{/if}
 			{#if stopResult}
 				<div class="stop-result" role="status" data-testid="stop-result" data-outcome={view.lastStop?.outcome}>
 					<Badge of={stopResult} />
