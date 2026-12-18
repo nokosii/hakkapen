@@ -19,6 +19,21 @@ was populated or that its recall has been verified.
 
 ## Build
 
+### Cultural corrections and partial matches
+
+Short phrases now require every query bigram for a non-exact match; longer
+queries require at least 80% coverage. Matching only 人過年 cannot establish
+the meaning of 恩人過年. Existing exact dictionary lookups and the constrained
+character backoff for different Mandarin/Hakka expressions remain supported.
+
+The retrieval stage also reads `deploy/render/hakka/reviewed_culture.json`
+(or its canonical shared copy) for exact user corrections. 恩人過年 is recorded
+as a user-supplied meaning, with a separate reference for the Japanese-era
+calendar and literary background. These corrections are not inserted into or
+attributed to the original 徐兆泉 dictionary. Unverified character spellings
+and pronunciations are not presented as attested Hakka text or sent to TTS.
+The priority dictionary remains the sole original corpus, with 7,665 records.
+
 ### Dictionary refresh: 2026-12-18
 
 Rebuilt the local index and authorized Render seed from the updated

@@ -47,9 +47,11 @@ class PriorityKnowledge:
             meaning = unicodedata.normalize('NFKC', row['meaning'])
             body = unicodedata.normalize('NFKC', row['content'])
             coverage = sum(term in head or term in meaning or term in body for term in terms) / len(terms)
-            # Avoid treating a single common two-character overlap as evidence.
+            # Short named phrases must match all bigrams; a generic tail such as
+            # 人過年 does not establish what the complete phrase 恩人過年 means.
             exact = core in head or core in meaning or core in body
-            if not exact and coverage < 0.6:
+            minimum_coverage = 1.0 if len(terms) <= 6 else 0.8
+            if not exact and coverage < minimum_coverage:
                 continue
             score = 100 * (core in head) + 80 * (core in meaning) + 20 * (core in body) + coverage
             ranked.append((score, row, exact))

@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 
 from .priority_knowledge import PriorityKnowledge
 from .answer_text import direct_answer
+from .reviewed_culture import reviewed_culture
 
 
 @dataclass
@@ -35,6 +36,17 @@ class LocalPipeline:
             if not self.knowledge.available:
                 return Answer('本機優先知識庫尚未載入。')
             chunks = await asyncio.to_thread(self.knowledge.search, question)
+            correction = await asyncio.to_thread(reviewed_culture, question)
+            if correction:
+                # This is an audited cultural correction, not an entry attributed
+                # to 徐兆泉. Unverified written forms are not sent to Hakka TTS.
+                units = [
+                    {'index': 0, 'language': 'zh', 'text': '客語詞彙：' + correction['term'] + '\n'},
+                    {'index': 1, 'language': 'zh', 'text': correction['definition'] + '\n\n' + correction['explanation']},
+                ]
+                evidence = {key: correction[key] for key in ('id', 'source_type', 'evidence', 'not_verified')}
+                return Answer(''.join(unit['text'] for unit in units), adequate=True,
+                              status='reviewed_correction', units=units, evidence=evidence)
             if not chunks:
                 return Answer('本機優先知識庫沒有足夠相關資料。', status='no_match')
             seen = set(); units = []
