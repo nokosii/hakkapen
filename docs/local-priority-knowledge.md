@@ -19,20 +19,28 @@ was populated or that its recall has been verified.
 
 ## Build
 
-### Cultural corrections and partial matches
+### Answerability and partial matches
 
 Short phrases now require every query bigram for a non-exact match; longer
 queries require at least 80% coverage. Matching only 人過年 cannot establish
 the meaning of 恩人過年. Existing exact dictionary lookups and the constrained
 character backoff for different Mandarin/Hakka expressions remain supported.
 
-The retrieval stage also reads `deploy/render/hakka/reviewed_culture.json`
-(or its canonical shared copy) for exact user corrections. 恩人過年 is recorded
-as a user-supplied meaning, with a separate reference for the Japanese-era
-calendar and literary background. These corrections are not inserted into or
-attributed to the original 徐兆泉 dictionary. Unverified character spellings
-and pronunciations are not presented as attested Hakka text or sent to TTS.
-The priority dictionary remains the sole original corpus, with 7,665 records.
+The retrieval stage has no per-question fixed-answer lookup. It assesses
+whether the original excerpts can actually answer cultural, historical,
+comparative and contextual questions. A short gloss is not sufficient evidence
+for an origin story or historical explanation. These requests use a server-only
+Gemini relevance review; invalid or unavailable reviews do not count as proof.
+Insufficient retrieval proceeds to translation and then web search. A translation
+alone cannot answer a non-translation question, even if the provider marks it
+adequate. Basic complete dictionary lookups retain their original excerpts.
+The priority dictionary remains the sole corpus, with 7,665 records.
+
+Scenario task routing reads the selected task and actual material separately;
+the generic fallback instructions are not treated as a literal translation
+request. Translation receives the selected dialect, direction, context and
+audience. Web search for culture/history focuses on the complete question,
+source-backed background and original written forms, rather than related idioms.
 
 ### Dictionary refresh: 2026-12-18
 

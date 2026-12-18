@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from .priority_knowledge import PriorityKnowledge
 from .answer_text import direct_answer
-from .reviewed_culture import reviewed_culture
+from .retrieval_queries import needs_explanatory_evidence, literal_translation_request
 
 
 @dataclass
@@ -18,10 +18,11 @@ class Answer:
 
 
 class LocalPipeline:
-    def __init__(self, knowledge: PriorityKnowledge, *, translate=None, search=None):
+    def __init__(self, knowledge: PriorityKnowledge, *, translate=None, search=None, assess_knowledge=None):
         self.knowledge = knowledge
         self.translate = translate
         self.search = search
+        self.assess_knowledge = assess_knowledge
 
     async def answer(self, question: str, stage):
         trace = []
@@ -36,19 +37,16 @@ class LocalPipeline:
             if not self.knowledge.available:
                 return Answer('本機優先知識庫尚未載入。')
             chunks = await asyncio.to_thread(self.knowledge.search, question)
-            correction = await asyncio.to_thread(reviewed_culture, question)
-            if correction:
-                # This is an audited cultural correction, not an entry attributed
-                # to 徐兆泉. Unverified written forms are not sent to Hakka TTS.
-                units = [
-                    {'index': 0, 'language': 'zh', 'text': '客語詞彙：' + correction['term'] + '\n'},
-                    {'index': 1, 'language': 'zh', 'text': correction['definition'] + '\n\n' + correction['explanation']},
-                ]
-                evidence = {key: correction[key] for key in ('id', 'source_type', 'evidence', 'not_verified')}
-                return Answer(''.join(unit['text'] for unit in units), adequate=True,
-                              status='reviewed_correction', units=units, evidence=evidence)
             if not chunks:
                 return Answer('本機優先知識庫沒有足夠相關資料。', status='no_match')
+            review = {}
+            if needs_explanatory_evidence(question) or any(chunk.get('match_kind') == 'partial' for chunk in chunks):
+                if self.assess_knowledge:
+                    chunks, review = await self.assess_knowledge(question, chunks)
+                else:
+                    chunks, review = [], {'status': 'not_configured'}
+                if not chunks:
+                    return Answer('知識庫片段不足以回答這個問題與情境。', status='insufficient', evidence={'relevance_review': review})
             seen = set(); units = []
             for chunk in chunks:
                 key = chunk['headword'] or chunk['chunk_id']
@@ -58,14 +56,19 @@ class LocalPipeline:
                 units.append({'language': 'hak' if is_hakka else 'zh', 'text': '客語詞彙：' + (chunk['headword'] or '原始資料') + '\n'})
                 units.append({'language': 'zh', 'text': '解釋：' + direct_answer(chunk['meaning']) + '\n\n'})
             for index, unit in enumerate(units): unit['index'] = index
-            return Answer(''.join(unit['text'] for unit in units).strip(), chunks, True, 'matched', units)
+            return Answer(''.join(unit['text'] for unit in units).strip(), chunks, True, 'matched', units,
+                          {'relevance_review': review} if review else {})
 
         result = await run('mcp__ragflow__ragflow_retrieval', retrieve)
         if result.adequate: return result, trace
 
         async def translate():
             if self.translate is None: return Answer('翻譯服務尚未設定。', status='not_configured')
-            return await self.translate(question)
+            result = await self.translate(question)
+            if result.adequate and not literal_translation_request(question):
+                result.adequate = False
+                result.status = 'translated_context'
+            return result
         translated = await run('hakka_translate', translate)
         if translated.status == 'order_violation': return Answer('備援服務暫時無法依指定順序處理，請稍後重試。', status='insufficient'), trace
         if translated.adequate: return translated, trace

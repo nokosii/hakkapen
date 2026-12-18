@@ -6,6 +6,35 @@ from hakka_service.hakkagpt_fallbacks import HakkaGPTFallbacks
 from hakka_service.local_pipeline import LocalPipeline
 from hakka_service.answer_text import direct_answer
 from hakka_service.pronoun_rules import PRONOUN_RULE, review_pronouns
+from hakka_service.retrieval_queries import literal_translation_request
+
+
+@pytest.mark.parametrize('task', ['詞彙查詢', '語法查詢', '造句', '文學創作', '研究輔助', '客家文史典故'])
+async def test_scenario_boilerplate_does_not_turn_a_question_into_literal_translation(task):
+    question = f'任務：{task}\n\n客語腔調：四縣。\n\n資料不足時依序使用翻譯，最後才搜尋網路。\n\n我的內容：\n「擐雞酒」的歷史背景是什麼？'
+    assert not literal_translation_request(question)
+    client, seen = remote('hakka_translate', '客語（四縣）：擐雞酒')
+    result = await client.translate(question)
+    assert not result.adequate and result.status == 'translated_context'
+    assert '<text>擐雞酒</text>' in json.loads(seen[1].content)['text']
+
+
+async def test_translation_uses_selected_scenario_dialect_and_context():
+    question = '任務：文句翻譯\n\n客語腔調：海陸。\n\n情境：孫女傳訊息給阿婆，語氣親切。\n\n請做華語轉客語。\n\n我的內容：\n明天下午市場見面。'
+    client, seen = remote('hakka_translate', '客語（海陸）：天光日當晝市場見面。')
+    result = await client.translate(question)
+    assert result.adequate and result.units[0]['dialect'] == 'hailu'
+    assert json.loads(seen[0].content) == {'dialect': 'hailu'}
+    prompt = json.loads(seen[1].content)['text']
+    assert '孫女傳訊息給阿婆' in prompt and '翻成海陸客語' in prompt
+
+
+async def test_reverse_scenario_translation_requests_mandarin_tool():
+    question = '任務：日常生活翻譯\n\n請做客語轉華語。\n\n我的內容：\n𠊎轉屋下。'
+    client, seen = remote('hakka_to_chinese', '華語：我回家。')
+    result = await client.translate(question)
+    assert result.adequate and result.text == '我回家。' and result.units[0]['language'] == 'zh'
+    assert '請只呼叫 hakka_to_chinese' in json.loads(seen[1].content)['text']
 
 
 @pytest.mark.parametrize('source,raw,corrected', [

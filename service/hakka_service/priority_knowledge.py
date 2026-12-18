@@ -75,6 +75,7 @@ class PriorityKnowledge:
         # Follow only explicit "又作" cross-references to existing records.
         # This expands real alternative expressions, not model-created translations.
         known = {row['record_id'] for _,row,_ in ranked}
+        cross_references = set()
         with closing(sqlite3.connect(uri, uri=True)) as db:
             db.row_factory = sqlite3.Row
             for score,row,_ in list(ranked):
@@ -82,7 +83,7 @@ class PriorityKnowledge:
                     for variant in group.split('、'):
                         linked = db.execute('SELECT *,0.0 AS rank FROM records WHERE headword=? LIMIT 1',(variant.strip(),)).fetchone()
                         if linked is not None and linked['record_id'] not in known:
-                            known.add(linked['record_id']); ranked.append((score-2,linked,False))
+                            known.add(linked['record_id']); cross_references.add(linked['record_id']); ranked.append((score-2,linked,False))
         ranked.sort(key=lambda pair: (-pair[0], pair[1]['source_priority'], pair[1]['rank'], pair[1]['source_row']))
         return [{
             'id': row['record_id'], 'chunk_id': row['record_id'],
@@ -90,7 +91,8 @@ class PriorityKnowledge:
             'meaning': row['meaning'], 'document_name': row['source_name'],
             'source_file': row['source_file'], 'sheet': row['sheet'], 'source_row': row['source_row'],
             'source_priority': row['source_priority'], 'retrieval_backend': 'local_priority',
-        } for _, row, _ in ranked[:max(1, min(limit, 20))]]
+            'match_kind': 'exact' if exact else 'cross_reference' if row['record_id'] in cross_references else 'partial',
+        } for _, row, exact in ranked[:max(1, min(limit, 20))]]
 
     def sources(self) -> list[dict]:
         if not self.available:

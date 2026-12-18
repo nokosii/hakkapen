@@ -1,20 +1,20 @@
 /** Shared prompt templates. Building a prompt does not send a model request. */
 export const writingUses = [
- { id: 'vocabulary', title: '詞彙查詢', detail: '查詞義、近義詞與文化詞的使用情境', label: '想查的詞或意思', example: '形容火上加油，有哪些客語說法？' },
- { id: 'sentence', title: '文句翻譯', detail: '保留原意，逐句對照華語與客語', label: '要翻譯的文句', example: '明天下午三點，我在市場門口等你。' },
- { id: 'grammar', title: '語法查詢', detail: '用規則、例句與對照理解句型', label: '想了解的句型或問題', example: '「分」在給予句與被動句中的用法有何不同？' },
- { id: 'examples', title: '造句', detail: '把查到的詞放進敘述、對話與文章', label: '要練習的詞或句型', example: '請用「硬頸」寫生活敘述、人物對話與散文句。' },
- { id: 'daily', title: '日常生活翻譯', detail: '依說話對象調整提醒、購物與生活對話', label: '想說的話或生活情境', example: '今天外面會下雨，出門記得帶傘。晚上回家再一起吃飯。' },
- { id: 'literature', title: '文學創作', detail: '從自己的素材安排視角、節奏與人物聲音', label: '生活素材、原話或草稿', example: '星期五傍晚，孫女下班到市場找賣菜的阿婆。濕雨衣搭在菜籃上，秤砣碰到桌沿。阿婆問吃飯了沒，孫女還在回公司的手機訊息，最後接過菜籃。' },
- { id: 'research', title: '研究輔助', detail: '整理研究問題、文獻與可定位的語料', label: '研究問題或已取得的材料', example: '比較四縣與海陸的雙賓句。先協助界定語料範圍，設計標註欄位與訪談情境題。' },
- { id: 'history', title: '客家文史典故', detail: '認識客庄歷史、人物故事與文化典故', label: '想了解的文史主題、人物或典故', example: '請介紹客庄「擐雞酒」習俗的由來、文化意義與地區差異。' }
+ { id: 'vocabulary', title: '詞彙查詢', detail: '查詞義、近義詞與文化詞的使用情境', label: '想查的詞或意思', example: '形容火上加油，有哪些客語說法？', contextExample: '朋友正在生氣，我想提醒旁人別再說刺激他的話。', contextHint: '說明誰在什麼場合使用這個詞，以及想表達的意思或語氣。' },
+ { id: 'sentence', title: '文句翻譯', detail: '保留原意，逐句對照華語與客語', label: '要翻譯的文句', example: '明天下午三點，我在市場門口等你。', contextExample: '我傳訊息給阿婆，約好明天在市場見面，希望口氣自然、清楚。', contextHint: '交代誰對誰說、彼此關係與語氣；出現「我們」時可補充是否包含聽話者。' },
+ { id: 'grammar', title: '語法查詢', detail: '用規則、例句與對照理解句型', label: '想了解的句型或問題', example: '「分」在給予句與被動句中的用法有何不同？', contextExample: '國中客語課要區分「把書給同學」與「書被同學拿走」，學生常混淆施事與受事。', contextHint: '說明學習者程度、遇到的語法困難，以及希望對照的使用情境。' },
+ { id: 'examples', title: '造句', detail: '把查到的詞放進敘述、對話與文章', label: '要練習的詞或句型', example: '請用「硬頸」寫生活敘述、人物對話與散文句。', contextExample: '描寫一位遇到困難仍堅持把菜種好的阿公，讓國小學生看得懂。', contextHint: '提供人物、事件、讀者與語氣，讓例句放在具體生活場景中。' },
+ { id: 'daily', title: '日常生活翻譯', detail: '依說話對象調整提醒、購物與生活對話', label: '想說的話或生活情境', example: '今天外面會下雨，出門記得帶傘。晚上回家再一起吃飯。', contextExample: '阿婆早上提醒準備出門上班的孫女帶傘，語氣關心、不責備。', contextHint: '交代購物、問路、提醒或家庭對話的場合，以及說話雙方的關係。' },
+ { id: 'literature', title: '文學創作', detail: '從自己的素材安排視角、節奏與人物聲音', label: '生活素材、原話或草稿', example: '星期五傍晚，孫女下班到市場找賣菜的阿婆。濕雨衣搭在菜籃上，秤砣碰到桌沿。阿婆問吃飯了沒，孫女還在回公司的手機訊息，最後接過菜籃。', contextExample: '用成年孫女的第一人稱回望雨天市場，寫給離鄉的客家青年，語氣含蓄、溫暖。', contextHint: '補充敘事視角、時空、讀者與氛圍；實際人物和事件請填在下方素材欄。' },
+ { id: 'research', title: '研究輔助', detail: '整理研究問題、文獻與可定位的語料', label: '研究問題或已取得的材料', example: '比較四縣與海陸的雙賓句。先協助界定語料範圍，設計標註欄位與訪談情境題。', contextExample: '研究所語言學課程規劃比較苗栗四縣與新竹海陸長輩的口述語料，目前尚在訪談設計階段。', contextHint: '交代研究目的、地區、時期、對象及已掌握的材料，協助界定可查證範圍。' },
+ { id: 'history', title: '客家文史典故', detail: '認識客庄歷史、人物故事與文化典故', label: '想了解的文史主題、人物或典故', example: '請介紹客庄「擐雞酒」習俗的由來、文化意義與地區差異。', contextExample: '為第一次參加客庄新生兒賀喜活動的高中生準備導覽，想分清文獻記載與地方口述版本。', contextHint: '說明在哪裡聽到這個說法、涉及的年代或地區，以及想向誰介紹。' }
 ] as const;
 export type WritingUse = typeof writingUses[number]['id'];
 export type PromptInput = { task: WritingUse; dialect: '四縣' | '海陸'; content: string; context: string; audience: string; depth: '簡明說明' | '比較用法' | '研究整理'; direction: '華語轉客語' | '客語轉華語'; language: '客語文章' | '保留客家生活感的華語文章' };
 export function buildWritingPrompt(input: PromptInput): string {
  const content = input.content.trim(); if (!content) return '';
  const shared = [`任務：${writingUses.find(use => use.id === input.task)!.title}`, `客語腔調：${input.dialect}。`];
- if (input.context.trim()) shared.push(`情境：${input.context.trim()}`);
+ if (input.context.trim()) shared.push(`情境：${input.context.trim()}`, '請以這個情境決定回答及例句的人物、場合、語氣與說明程度，並保持下方原始內容的意思；不要忽略情境或擅自補造史實。');
  if (input.audience.trim()) shared.push(`讀者或說話對象：${input.audience.trim()}`);
  const instructions: Record<WritingUse, string> = {
   vocabulary: '請依情境查詢詞義與適合的客語說法，先直接回答，再解釋用法並提供2個例句。若有近義詞，說明語氣與適用對象的差異。文化詞請說明地區、使用場合與參與者。',

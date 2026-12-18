@@ -8,11 +8,34 @@ import re
 MEANING_ALIASES = ("火上加油", "火上澆油", "火上添油", "火缽添油")
 
 
+def request_material(question: str) -> str:
+    material = re.search(r'(?:^|\n)我的內容[：:]\s*(.+)$', question, re.S)
+    return material.group(1).strip() if material else question.strip()
+
+
+def scenario_task(question: str) -> str:
+    if request_material(question) == question.strip(): return ''
+    task = re.search(r'(?:^|\n)任務[：:]\s*([^\n]+)', question)
+    return task.group(1).strip() if task else ''
+
+
 def literal_translation_request(question: str) -> bool:
     """How-to-say questions ask for corresponding expressions, not literal prose translation."""
+    task = scenario_task(question)
+    if task: return task in {'文句翻譯', '日常生活翻譯'}
+    question = request_material(question)
     if re.search(r'(?:不要|不是|而非|不必|別)(?:直接)?翻譯', question):
         return False
-    return bool(re.search(r'翻成|翻譯|華語轉客語', question))
+    return bool(re.search(r'翻成|翻譯|華語轉客語|客語轉華語', question))
+
+
+def needs_explanatory_evidence(question: str) -> bool:
+    if literal_translation_request(question): return False
+    task = scenario_task(question)
+    if task and task != '詞彙查詢': return True
+    material = request_material(question)
+    return bool(re.search(r'歷史|典故|由來|起源|背景|文化|習俗|風俗|信仰|祭典|文學|作品|人物|作者|影響|比較|差異|為什麼|為何|如何形成', material)
+                or re.search(r'(?:^|\n)情境[：:]\s*\S', question))
 
 
 def meaning_target(question: str) -> str:

@@ -6,7 +6,8 @@
  let depth = $state<'簡明說明' | '比較用法' | '研究整理'>('簡明說明');
  let direction = $state<'華語轉客語' | '客語轉華語'>('華語轉客語');
  let language = $state<'客語文章' | '保留客家生活感的華語文章'>('客語文章');
- let context = $state(''); let audience = $state('');
+ let contexts = $state<Record<string, string>>({}); let audience = $state('');
+ const context = $derived(contexts[task] ?? '');
  let materials = $state<Record<string, string>>({});
  let previews = $state<Record<string, string>>({});
  let copied = $state('');
@@ -18,21 +19,24 @@
   if (!key) return;
   try {
    const saved = JSON.parse(localStorage.getItem(key) ?? '{}');
-   task = writingUses.some(use => use.id === saved.task) ? saved.task : 'vocabulary';
+   const savedTask: WritingUse = writingUses.some(use => use.id === saved.task) ? saved.task : 'vocabulary';
+   task = savedTask;
    dialect = saved.dialect === '海陸' ? '海陸' : '四縣';
    depth = saved.depth === '比較用法' || saved.depth === '研究整理' ? saved.depth : '簡明說明';
    direction = saved.direction === '客語轉華語' ? '客語轉華語' : '華語轉客語';
    language = saved.language === '保留客家生活感的華語文章' ? saved.language : '客語文章';
-   context = typeof saved.context === 'string' ? saved.context : '';
    audience = typeof saved.audience === 'string' ? saved.audience : '';
    const strings = (value: unknown): Record<string, string> => value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([, text]) => typeof text === 'string')) : {};
+   const savedContexts = strings(saved.contexts);
+   if (!saved.contexts && typeof saved.context === 'string') savedContexts[savedTask] = saved.context;
+   contexts = savedContexts;
    materials = strings(saved.materials); previews = strings(saved.previews); storageError = false;
   } catch { storageError = true; }
   loadedKey = key;
  });
  $effect(() => {
   if (!storageKey || loadedKey !== storageKey) return;
-  try { localStorage.setItem(storageKey, JSON.stringify({ task, dialect, depth, direction, language, context, audience, materials, previews })); }
+  try { localStorage.setItem(storageKey, JSON.stringify({ task, dialect, depth, direction, language, contexts, audience, materials, previews })); }
   catch { storageError = true; }
  });
  const active = $derived(writingUses.find(use => use.id === task)!);
@@ -42,6 +46,7 @@
  function update(value: string) { materials[task] = value; delete previews[task]; copied = ''; }
  function choose(value: WritingUse) { task = value; copied = ''; }
  function settingsChanged() { previews = {}; copied = ''; }
+ function updateContext(value: string) { contexts[task] = value; delete previews[task]; copied = ''; }
  async function copy() {
   try { await navigator.clipboard.writeText(prompt); copied = '已複製提示詞'; }
   catch { copied = '請選取提示詞文字後複製'; }
@@ -63,7 +68,11 @@
    </div>
    {#if task === 'sentence' || task === 'daily'}<label for={scope + '-direction'}>翻譯方向<select id={scope + '-direction'} aria-label="翻譯方向" bind:value={direction} onchange={settingsChanged}><option>華語轉客語</option><option>客語轉華語</option></select></label>{/if}
    {#if task === 'literature'}<label for={scope + '-language'}>文章語言<select id={scope + '-language'} aria-label="文章語言" bind:value={language} onchange={settingsChanged}><option>客語文章</option><option>保留客家生活感的華語文章</option></select></label>{/if}
-   <label class="context-label" for={scope + '-context'}>情境（選填）<input id={scope + '-context'} bind:value={context} oninput={settingsChanged} placeholder="例如：阿婆提醒成年孫女出門帶傘" /></label>
+   <div class="context-label">
+    <div class="material-label"><label for={scope + '-context'}>情境（選填）</label><button type="button" class="ghost example" disabled={!!context.trim()} onclick={() => updateContext(active.contextExample)}>填入情境範例</button></div>
+    <input id={scope + '-context'} value={context} oninput={event => updateContext(event.currentTarget.value)} placeholder={'例如：' + active.contextExample} aria-describedby={scope + '-context-hint'} />
+    <p class="hint" id={scope + '-context-hint'}>{active.contextHint}</p>
+   </div>
    <div class="material-label"><label for={scope + '-material'}>{active.label}</label><button type="button" class="ghost example" disabled={!!content.trim()} onclick={() => update(active.example)}>填入範例</button></div>
    <textarea id={scope + '-material'} rows="4" value={content} oninput={event => update(event.currentTarget.value)} placeholder={active.example} data-testid="prompt-material"></textarea>
    <details><summary>補充讀者或說話對象</summary><label for={scope + '-audience'}>寫給誰看，或是誰對誰說？<input id={scope + '-audience'} bind:value={audience} oninput={settingsChanged} placeholder="例如：熟悉客語的家人" /></label></details>
