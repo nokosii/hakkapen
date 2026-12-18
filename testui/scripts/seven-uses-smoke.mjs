@@ -9,7 +9,10 @@ try {
  page.on('pageerror',e=>errors.push(e.message));
  page.on('request',r=>{if(new URL(r.url()).pathname.endsWith('/text/stream'))modelCalls++;});
  await page.goto((process.env.UI_BASE_URL || 'http://127.0.0.1:5173')+'/?user=seven-uses-'+Date.now());
- const work=page.getByTestId('conversation-welcome').getByTestId('prompt-workbench');
+ await expect(page.getByTestId('conversation-card')).toHaveCount(4);
+ await expect(page.getByTestId('conversation-welcome').getByTestId('prompt-workbench')).toHaveCount(0);
+ await page.getByTestId('scenario-desk-toggle').click();
+ const work=page.getByTestId('scenario-desk').getByTestId('prompt-workbench');
  await expect(work).toBeVisible();await expect(work.getByTestId('prepare-prompt')).toBeDisabled();
  const ids=['vocabulary','sentence','grammar','examples','daily','literature','research'];
  for(const id of ids){
@@ -28,8 +31,8 @@ try {
  await work.getByLabel('回答深度',{exact:true}).selectOption('比較用法');
  await page.screenshot({path:out+'/before-context.png',fullPage:true});
  await work.locator('summary').click();
- await work.locator('#conversation-context').fill('家人勸說不要讓事情更糟');
- await work.locator('#conversation-audience').fill('阿婆對孫女');
+ await work.locator('#scenario-context').fill('家人勸說不要讓事情更糟');
+ await work.locator('#scenario-audience').fill('阿婆對孫女');
  const prepared=await work.getByTestId('prompt-preview').inputValue();
  expect(prepared).toContain('海陸');expect(prepared).toContain('阿婆對孫女');
  await page.screenshot({path:out+'/desktop.png',fullPage:true});
@@ -55,6 +58,6 @@ try {
  await writing.getByTestId('prepare-prompt').click();
  await expect(page.getByTestId('message-input')).toHaveValue(/我與阿婆在市場收攤，手機響了/);
  expect(modelCalls).toBe(0);expect(errors).toEqual([]);
- const report={passed:true,uses:7,material_preserved_on_task_change:true,context_dialect_depth:true,translation_direction:true,literature_language:true,prepare_does_not_send:true,writing_draft_unchanged:true,mobile_width:390,errors};
+ const report={passed:true,conversation_cards:4,uses_only_in_scenario:true,uses:7,material_preserved_on_task_change:true,context_dialect_depth:true,translation_direction:true,literature_language:true,prepare_does_not_send:true,writing_draft_unchanged:true,mobile_width:390,errors};
  await writeFile(out+'/report.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));
 }finally{await browser.close();}
