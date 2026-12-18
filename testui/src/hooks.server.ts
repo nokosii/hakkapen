@@ -23,8 +23,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 		let loginId = event.cookies.get(LOGIN_COOKIE);
 		if (!loginId || !/^[0-9a-f-]{36}$/.test(loginId)) {
 			loginId = crypto.randomUUID();
-			event.cookies.set(LOGIN_COOKIE, loginId, { path: '/', httpOnly: true, sameSite: 'strict', secure: event.url.protocol === 'https:' });
 		}
+		// Keep the same anonymous owner across browser restarts; never trust a URL user ID.
+		event.cookies.set(LOGIN_COOKIE, loginId, { path: '/', httpOnly: true, sameSite: 'strict', secure: event.url.protocol === 'https:', maxAge: 60 * 60 * 24 * 365 });
 		event.locals.loginId = loginId;
 	}
 

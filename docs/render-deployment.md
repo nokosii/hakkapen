@@ -51,3 +51,11 @@ Gemini（預設 `gemini-2.5-flash`，可用 `GEMINI_MODEL` 調整）處理創作
 - 部署不需要安裝原始 AgentScope、PostgreSQL 或 Redis；完整上游原始碼仍保留供後續維護。
 
 參考：[Gemini generateContent](https://ai.google.dev/api/generate-content)、[Render Blueprint](https://render.com/docs/blueprint-spec)、[Render 持久磁碟](https://render.com/docs/disks)。
+# 對話保存與失效復原
+
+手動建立 Render Web Service 時，也必須在 Disks 掛載 `/var/data`，並設定 `HAKKA_DATA_DIR=/var/data/hakkapen`。只有設定環境變數不會建立磁碟。未掛載時，重新部署可能清空對話紀錄；已遺失的紀錄無法由前端還原。
+
+部署後檢查 `/healthz` 的 `dataVolumeMounted`：`true` 表示資料路徑位於獨立掛載磁碟，`false` 表示仍在容器暫存檔案系統。此檢查不會改變服務健康狀態。
+
+前端遇到已不存在的對話會清除舊連結。若問題尚未被服務接受，會建立新對話並自動重送一次；一般網路錯誤不會觸發此重送。匿名身分 cookie 保存一年，同一瀏覽器可延續自己的歷史；清除 cookie 或使用不同瀏覽器仍會成為不同訪客。
+

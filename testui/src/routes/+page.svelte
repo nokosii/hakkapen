@@ -56,13 +56,51 @@
 	let promoting = $state<string | null>(null);
 	let draft = $state('');
 	let restored: object | null = null;
+	let recoveringSession = $state(false);
+	let sessionNotice = $state('');
+	const retriedSessions = new Set<string>();
+	let recoveryAttempted = false;
 	// A refused message (e.g. queue full) goes back into the input box, unless the user already typed anew.
 	$effect(() => {
 		const error = view?.error;
+		if (error?.code === 'session_not_found' && error.status === 404 && !recoveringSession && !recoveryAttempted) {
+			const current = chat;
+			const sessionId = view?.sessionId;
+			if (current && sessionId && !retriedSessions.has(sessionId)) {
+				retriedSessions.add(sessionId);
+				recoveryAttempted = true;
+				restored = error;
+				void recoverSession(current, error.action === 'send' ? error.text : undefined);
+				return;
+			}
+		}
 		if (!error || error === restored || error.action !== 'send' || !error.text) return;
 		restored = error;
 		if (!draft.trim()) draft = error.text;
 	});
+
+	async function recoverSession(current: ChatController, text: string | undefined) {
+		recoveringSession = true;
+		sessionNotice = '原對話已無法取得，正在建立新對話。';
+		try {
+			await current.openSession(null);
+			if (chat !== current) return;
+			remember(current.getState().userId, null);
+			await current.refreshSessions();
+			if (chat !== current) return;
+			const id = await current.createSession();
+			if (chat !== current) return;
+			if (!id) {
+				if (text && !draft.trim()) draft = text;
+				sessionNotice = '無法建立新對話，請稍後再試。原問題已保留。';
+				return;
+			}
+			remember(current.getState().userId, id);
+			sessionNotice = '原對話已無法取得，已建立新對話。';
+			// A definite send 404 is rejected before any message is stored. Never retry network failures.
+			if (text) current.send(text);
+		} finally { recoveringSession = false; }
+	}
 
 	/** Asks this app's server for a token; the API key never leaves the server. */
 	function mint(userId: string) {
@@ -112,6 +150,10 @@
 		if (chat !== next) return;
 		const known = next.getState().sessions.some((s) => s.session_id === sessionId);
 		await next.openSession(known ? sessionId : null);
+		if (chat === next && next.getState().sessionsLoaded && !known) {
+			remember(userId, null);
+			if (sessionId) sessionNotice = '原對話已無法取得，可以直接提問，系統會建立新對話。';
+		}
 	}
 
 	async function open(sessionId: string | null) {
@@ -130,8 +172,11 @@
 	}
 
 	async function send(text: string) {
+		if (recoveringSession) { if (!draft.trim()) draft = text; return; }
+		recoveryAttempted = false;
 		if (!view?.sessionId) await create();
 		if (view?.sessionId) await chat?.send(text);
+		else if (!draft.trim()) draft = text;
 	}
 
 	async function remove(sessionId: string) {
@@ -214,6 +259,7 @@
 			</div>
 		</header>
 
+		{#if sessionNotice}<div class="banner draft-notice" role="status"><span>{sessionNotice}</span><button class="ghost" aria-label="關閉對話訊息" onclick={() => sessionNotice = ''}><Icon name="close" /></button></div>{/if}
 		{#if deskNotice}<div class="banner draft-notice" role="status"><span>{deskNotice}</span><button class="ghost" aria-label="關閉草稿訊息" onclick={() => deskNotice = ''}><Icon name="close" /></button></div>{/if}
 		{#if view?.error}
 			<div class="banner danger" role="alert" data-testid="error">
@@ -258,7 +304,7 @@
 					<Badge of={stopResult} />
 				</div>
 			{/if}
-			<Composer bind:text={draft} disabled={false} canStop={running} stopping={!!view.stopping} onSend={send} onStop={() => chat?.stop()} />
+			<Composer bind:text={draft} disabled={recoveringSession} canStop={running} stopping={!!view.stopping} onSend={send} onStop={() => chat?.stop()} />
 		{/if}
 		<p class="footnote">AI 回覆可能有誤，重要資訊請再次確認。</p>
 	</main>

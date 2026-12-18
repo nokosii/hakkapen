@@ -7,6 +7,6 @@ export const GET: RequestHandler = async ({ fetch }) => {
   const response = await fetch(`${base.replace(/\/$/, '')}/health`, { signal: AbortSignal.timeout(5000) });
   const result = await response.json();
   if (!response.ok || !result.available || result.sources?.length !== 1) throw new Error('unhealthy');
-  return json({ ok: true, knowledgeSources: result.sources.length }, { headers: { 'Cache-Control': 'no-store' } });
+  return json({ ok: true, knowledgeSources: result.sources.length, dataVolumeMounted: result.dataVolumeMounted ?? null }, { headers: { 'Cache-Control': 'no-store' } });
  } catch { return json({ ok: false }, { status: 503 }); }
 };

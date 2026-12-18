@@ -14,6 +14,7 @@ from hakka_service.local_chat import local_chat_router
 from hakka_service.writing import WritingPolisher, WritingUnavailable
 from hakka_service.draft_generation import HakkaDraftGenerator
 from hakka_service.gemini import GeminiComposer
+from hakka_service.storage_health import data_volume_mounted
 from pydantic import BaseModel, Field
 from typing import Literal
 from fastapi import HTTPException, Request
@@ -67,7 +68,8 @@ def create_app(path, *, translate=None, search=None, compose=None, translate_pas
 
     @app.get('/health')
     def health():
-        return {'available': knowledge.available, 'sources': knowledge.sources(), 'chat_backend':'local_ordered'}
+        return {'available': knowledge.available, 'sources': knowledge.sources(), 'chat_backend':'local_ordered',
+                'dataVolumeMounted': data_volume_mounted(path)}
 
     @app.get('/search')
     def search(question: str = Query(min_length=1, max_length=1000), limit: int = Query(default=10, ge=1, le=20)):

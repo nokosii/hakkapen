@@ -1,5 +1,25 @@
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import runpy
+from types import SimpleNamespace
+
+from hakka_service import storage_health
+
+
+class FakePosixPath(PurePosixPath):
+    def resolve(self):
+        return self
+
+
+def test_root_filesystem_does_not_count_as_a_data_volume(monkeypatch):
+    monkeypatch.setattr(storage_health, 'Path', FakePosixPath)
+    monkeypatch.setattr(storage_health, 'os', SimpleNamespace(name='posix', path=SimpleNamespace(ismount=lambda path: str(path) == '/')))
+    assert storage_health.data_volume_mounted('/var/data/hakkapen/local-chat.sqlite3') is False
+
+
+def test_data_mount_contains_the_chat_database(monkeypatch):
+    monkeypatch.setattr(storage_health, 'Path', FakePosixPath)
+    monkeypatch.setattr(storage_health, 'os', SimpleNamespace(name='posix', path=SimpleNamespace(ismount=lambda path: str(path) == '/var/data')))
+    assert storage_health.data_volume_mounted('/var/data/hakkapen/local-chat.sqlite3') is True
 
 
 def test_seed_refresh_never_overwrites_chat_history(tmp_path):
