@@ -29,3 +29,13 @@ jobs:
           cmp Dockerfile deploy/render/Dockerfile
           cmp Dockerfile.dockerignore deploy/render/Dockerfile.dockerignore
           docker build -t hakkapen:ci .
+      - name: Start and restart without an internal API key environment variable
+        run: |
+          trap 'docker logs hakkapen-smoke; docker rm -f hakkapen-smoke' EXIT
+          docker run -d --name hakkapen-smoke -p 127.0.0.1:18080:10000 -e GEMINI_API_KEY=ci-fixture -e HAKKA_TESTUI_API_KEY=ci-fixture -e GOHAKKA_TTS_TOKEN=ci-fixture hakkapen:ci
+          python deploy/render/smoke.py http://127.0.0.1:18080
+          first=$(docker exec hakkapen-smoke sha256sum /var/data/hakkapen/internal-api-key)
+          docker restart hakkapen-smoke
+          python deploy/render/smoke.py http://127.0.0.1:18080
+          second=$(docker exec hakkapen-smoke sha256sum /var/data/hakkapen/internal-api-key)
+          test "$first" = "$second"

@@ -5,7 +5,7 @@
 ## 一次部署
 
 1. 在 Render 以 Blueprint 連接 `https://github.com/nokosii/hakkapen` 的 `main`，使用根目錄 `render.yaml`。
-2. 在環境設定填入 `GEMINI_API_KEY`、原 HakkaGPT 的 `HAKKA_TESTUI_API_KEY` 與語音 `GOHAKKA_TTS_TOKEN`。不可把值寫入 Git、Dockerfile 或任何 `PUBLIC_` 變數。`HAKKA_LOCAL_API_KEY` 由 Render 自動產生。
+2. 在環境設定填入 `GEMINI_API_KEY`、原 HakkaGPT 的 `HAKKA_TESTUI_API_KEY` 與語音 `GOHAKKA_TTS_TOKEN`。不可把值寫入 Git、Dockerfile 或任何 `PUBLIC_` 變數。`HAKKA_LOCAL_API_KEY` 可由 Blueprint 產生；手動建立服務未設定時，程式自動產生，保存到 `/var/data/hakkapen/internal-api-key`，重啟沿用同一值，且不在日誌顯示。若你有設定該環境變數，仍優先使用環境變數。
 3. 保留 Blueprint 的持久磁碟 `/var/data`。目前 Render 持久磁碟需要付費服務，Blueprint 使用 `0.5c-512mb` 與 1 GB 磁碟；建立前可在 Dashboard 檢查費用。
 4. 服務就緒後開啟 Render 分配的網址，`/healthz` 應回傳 `ok: true`。啟動器會使用 `RENDER_EXTERNAL_URL` 設定正式網站 Origin。
 

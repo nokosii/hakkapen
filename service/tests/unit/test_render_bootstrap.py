@@ -15,3 +15,15 @@ def test_seed_refresh_never_overwrites_chat_history(tmp_path):
     seed_knowledge(seed, data)
     assert target.read_bytes() == b'knowledge-version-two'
     assert chat.read_bytes() == b'private-history'
+
+
+def test_manual_deploy_generates_and_reuses_a_private_internal_key(tmp_path):
+    start = Path(__file__).resolve().parents[3] / 'deploy/render/start.py'
+    get_key = runpy.run_path(str(start))['internal_api_key']
+    data = tmp_path / 'persistent'
+    generated = get_key({}, data)
+    assert len(generated) >= 32
+    assert get_key({}, data) == generated
+    assert (data / 'internal-api-key').read_text().strip() == generated
+    assert get_key({'HAKKA_LOCAL_API_KEY': 'explicit-environment-key'}, data) == 'explicit-environment-key'
+    assert (data / 'internal-api-key').read_text().strip() == generated

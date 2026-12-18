@@ -17,7 +17,7 @@
 
 ## Render 設定
 
-使用根目錄 `render.yaml`，填入伺服器環境變數 `GEMINI_API_KEY`、`HAKKA_TESTUI_API_KEY`、`GOHAKKA_TTS_TOKEN`。`HAKKA_LOCAL_API_KEY` 由 Render 自動產生。
+使用根目錄 `render.yaml`，填入伺服器環境變數 `GEMINI_API_KEY`、`HAKKA_TESTUI_API_KEY`、`GOHAKKA_TTS_TOKEN`。`HAKKA_LOCAL_API_KEY` 可由 Blueprint 產生；手動部署未設定時，程式會自動產生並保存在持久磁碟。
 
 完整步驟與資料保存方式見 [Render 部署說明](docs/render-deployment.md)。Blueprint 使用可掛持久磁碟的付費服務與 1 GB 磁碟，建立前請在 Render 檢查費用。
 

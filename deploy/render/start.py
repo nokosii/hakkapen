@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import secrets
 import signal
 import subprocess
 import sys
@@ -12,6 +13,25 @@ import time
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def internal_api_key(env, directory):
+    if env.get('HAKKA_LOCAL_API_KEY'):
+        return env['HAKKA_LOCAL_API_KEY']
+    directory.mkdir(parents=True, exist_ok=True)
+    key_file = directory / 'internal-api-key'
+    try:
+        descriptor = os.open(key_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        key = key_file.read_text(encoding='utf-8').strip()
+        if len(key) < 32: raise RuntimeError('Stored internal API key is invalid; check the persistent disk.')
+        return key
+    key = secrets.token_urlsafe(48)
+    with os.fdopen(descriptor, 'w', encoding='utf-8') as stream:
+        stream.write(key + '\n')
+        stream.flush()
+        os.fsync(stream.fileno())
+    return key
 
 
 def seed_knowledge(seed, directory):
@@ -35,13 +55,14 @@ def main():
         from dotenv import load_dotenv
         load_dotenv(args.env_file)
     env = os.environ.copy()
-    required = ['GEMINI_API_KEY', 'HAKKA_TESTUI_API_KEY', 'HAKKA_LOCAL_API_KEY']
+    required = ['GEMINI_API_KEY', 'HAKKA_TESTUI_API_KEY']
     missing = [key for key in required if not env.get(key)]
     if not (env.get('GOHAKKA_TTS_TOKEN') or env.get('GOHAKKA_TOKEN')): missing.append('GOHAKKA_TTS_TOKEN')
     if missing: raise SystemExit('Missing environment variables: ' + ', '.join(missing))
     data = Path(env.get('HAKKA_DATA_DIR', '/var/data/hakkapen'))
     seed = Path(env.get('HAKKA_KNOWLEDGE_SEED', ROOT / 'deploy/render/seed/priority-knowledge.sqlite3'))
     database = seed_knowledge(seed, data)
+    env['HAKKA_LOCAL_API_KEY'] = internal_api_key(env, data)
     port = env.get('PORT', '10000')
     backend_port = env.get('HAKKA_BACKEND_PORT', '8051')
     backend = f'http://127.0.0.1:{backend_port}'
