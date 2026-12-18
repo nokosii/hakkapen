@@ -1,5 +1,8 @@
 {
   "source": "徐兆泉客語熟語典",
   "records": 7665,
-  "sha256": "fb54f87552d12235b76c556aec5dc7565527e1c4da8bd25d58a2e4d447b2405b"
+  "sha256": "1c246826e1259fa54c083201b8406d27f8e1d82574e3e68f88cebb16e7fcb9f6",
+  "source_file": "徐兆泉客語熟語典.xlsx",
+  "source_sha256": "0335620e2f95efe9f0205242dad6858498529a43816ad920fb47808b5e53be4b",
+  "updated": "2026-12-18"
 }

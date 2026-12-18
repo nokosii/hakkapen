@@ -19,6 +19,17 @@ was populated or that its recall has been verified.
 
 ## Build
 
+### Dictionary refresh: 2026-12-18
+
+Rebuilt the local index and authorized Render seed from the updated
+`C:/Codex/HakkaGPT/徐兆泉客語熟語典.xlsx` (source SHA-256
+`0335620e2f95efe9f0205242dad6858498529a43816ad920fb47808b5e53be4b`).
+The source still contains 7,665 records. Compared by original sheet row,
+17 records changed, including 16 headwords and 10 definitions. The import
+preserves the workbook content, original fields and row locations.
+Reverse lookup for 火上加油 and 求人不如求己 still finds 火缽添油 and
+看人面毋當看泥面. The seed manifest records both source and database hashes.
+
 From the repository root, with Python and openpyxl available:
 
 ```powershell
