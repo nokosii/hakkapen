@@ -37,7 +37,7 @@ class DraftRequest(BaseModel):
     tone: str = Field(default='自然親切', max_length=80)
 
 
-def create_app(path, *, translate=None, search=None, compose=None, translate_passage=None, local_api_key='local-prototype', assess_knowledge=None):
+def create_app(path, *, translate=None, search=None, compose=None, translate_passage=None, local_api_key='local-prototype', assess_knowledge=None, search_with_context=None):
     knowledge = PriorityKnowledge(path)
     app = FastAPI(title='本機客語優先知識庫', docs_url=None, redoc_url=None)
     polisher = WritingPolisher(knowledge, compose)
@@ -59,7 +59,7 @@ def create_app(path, *, translate=None, search=None, compose=None, translate_pas
             return await polisher.polish(body.draft, body.role)
         except WritingUnavailable as error:
             return JSONResponse({'error': 'polish_unavailable', 'message': str(error)}, status_code=503)
-    app.include_router(local_chat_router(LocalPipeline(knowledge, translate=translate, search=search, assess_knowledge=assess_knowledge),
+    app.include_router(local_chat_router(LocalPipeline(knowledge, translate=translate, search=search, assess_knowledge=assess_knowledge, search_with_context=search_with_context),
                                         Path(path).parent / 'local-chat.sqlite3', api_key=local_api_key))
 
     @app.exception_handler(HTTPException)
@@ -97,5 +97,5 @@ if __name__ == '__main__':
     remote.pronoun_reviewer = composer
     judge = KnowledgeEvidenceJudge(GeminiComposer(os.environ['GEMINI_API_KEY'], os.environ.get('GEMINI_MODEL', 'gemini-2.5-flash')).compose).assess if os.environ.get('GEMINI_API_KEY') else None
     uvicorn.run(create_app(args.database,translate=remote.translate,search=remote.search,compose=composer,
-                          translate_passage=remote.translate_passage,local_api_key=os.environ.get('HAKKA_LOCAL_API_KEY','local-prototype'),assess_knowledge=judge),
+                          translate_passage=remote.translate_passage,local_api_key=os.environ.get('HAKKA_LOCAL_API_KEY','local-prototype'),assess_knowledge=judge,search_with_context=remote.search_with_context),
                 host='127.0.0.1',port=args.port,access_log=False)

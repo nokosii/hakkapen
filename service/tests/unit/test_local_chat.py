@@ -38,6 +38,17 @@ async def test_insufficient_translation_reaches_web_in_order():
     assert result.text == '網頁測試摘要'
 
 
+async def test_translation_context_is_forwarded_after_knowledge_miss():
+    async def translation(_): return Answer('已取得的翻譯線索', status='translated_context')
+    async def web(question, hint):
+        assert question == '文化典故的由來？' and hint == '已取得的翻譯線索'
+        return Answer('經搜尋核對的回答', adequate=True, status='found')
+    async def stage(*_): pass
+    result, trace = await LocalPipeline(EmptyKnowledge(), translate=translation, search_with_context=web).answer('文化典故的由來？', stage)
+    assert result.text == '經搜尋核對的回答'
+    assert [row['stage'] for row in trace] == ['mcp__ragflow__ragflow_retrieval', 'hakka_translate', 'search_web']
+
+
 async def test_all_missing_sources_do_not_invent_an_answer():
     result,trace=await LocalPipeline(EmptyKnowledge()).answer('查詢',lambda *args:stages([],*args))
     assert not result.adequate and result.status=='service_unavailable'

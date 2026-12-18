@@ -37,6 +37,14 @@ async def test_reverse_scenario_translation_requests_mandarin_tool():
     assert '請只呼叫 hakka_to_chinese' in json.loads(seen[1].content)['text']
 
 
+async def test_web_receives_translation_only_as_an_unverified_search_hint():
+    client, seen = remote('search_web', json.dumps([{'url': 'https://example.test/culture', 'snippet': '可核對的文化資料'}]))
+    result = await client.search_with_context('某個客家習俗的由來是什麼？', '上一階段的譯文')
+    assert result.adequate
+    prompt = json.loads(seen[1].content)['text']
+    assert '上一階段的譯文' in prompt and '不是已查證的文化史實' in prompt
+
+
 @pytest.mark.parametrize('source,raw,corrected', [
     ('我對鄰居說我們這一家三口明天回老家，不包含鄰居。', '𫣆天光日轉屋下。', '𠊎兜天光日轉屋下。'),
     ('我邀請你，我們兩個明天一起去。', '𠊎兜天光日共下去。', '𫣆天光日共下去。'),

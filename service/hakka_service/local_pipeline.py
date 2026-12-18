@@ -18,11 +18,12 @@ class Answer:
 
 
 class LocalPipeline:
-    def __init__(self, knowledge: PriorityKnowledge, *, translate=None, search=None, assess_knowledge=None):
+    def __init__(self, knowledge: PriorityKnowledge, *, translate=None, search=None, assess_knowledge=None, search_with_context=None):
         self.knowledge = knowledge
         self.translate = translate
         self.search = search
         self.assess_knowledge = assess_knowledge
+        self.search_with_context = search_with_context
 
     async def answer(self, question: str, stage):
         trace = []
@@ -74,6 +75,9 @@ class LocalPipeline:
         if translated.adequate: return translated, trace
 
         async def search():
+            if self.search_with_context is not None:
+                hint = translated.text if translated.status in {'translated', 'translated_context'} else ''
+                return await self.search_with_context(question, hint)
             if self.search is None: return Answer('網路搜尋服務尚未設定。', status='not_configured')
             return await self.search(question)
         web = await run('search_web', search)
