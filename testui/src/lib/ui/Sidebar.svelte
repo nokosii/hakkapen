@@ -25,10 +25,10 @@
 </script>
 
 <div class="sidebar">
-	<div class="brand"><span class="mark">客</span><div><strong>HakkaGPT</strong><span>把生活，寫成客語</span></div></div>
+	<div class="brand"><span class="mark">客</span><div><strong>HakkaGPT</strong><span>客家主權AI：客天光</span></div></div>
 	<button class="primary new" onclick={onCreate} data-testid="new-session"><Icon name="plus" />開啟查詢對話</button>
 
- <a class="account" href="/knowledge"><Icon name="info" />優先知識庫試查</a>
+ <a class="account" href="/knowledge"><Icon name="info" />客語熟語典查詢</a>
  <div class="section-label">最近的對話</div>
 	<nav aria-label="對話列表" class="list" data-testid="session-list">
 		{#if !loaded}
