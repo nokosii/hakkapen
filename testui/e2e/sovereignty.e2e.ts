@@ -7,6 +7,9 @@ test('real reverse lookup displays two bound sources, candidates, annotations an
  const evidence=page.getByTestId('answer-evidence').last();
  await expect(evidence.getByTestId('candidate-card')).toHaveCount(2);
  await expect(evidence.getByTestId('citation-card')).toHaveCount(2);
+ await expect(evidence.getByTestId('citation-card').first()).not.toBeVisible();
+ await evidence.getByText('來源卡片 · 2 筆',{exact:true}).click();
+ await expect(evidence.getByTestId('citation-card').first()).toBeVisible();
  await expect(evidence).toContainText('火缽添油');await expect(evidence).toContainText('燒爐添炭');
  await evidence.getByTestId('candidate-card').first().getByRole('button',{name:'選用此說法',exact:true}).click();
  await expect(evidence.getByRole('button',{name:'已選用',exact:true})).toBeVisible();

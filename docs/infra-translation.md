@@ -32,3 +32,9 @@
 上游契約：[README](https://github.com/AIHakkaLab/gohakka-infra/blob/54c084fe6f691ae5a90a3c9402ed4db00c91877b/README.md#L542-L571)、[API](https://github.com/AIHakkaLab/gohakka-infra/blob/54c084fe6f691ae5a90a3c9402ed4db00c91877b/docs/api.md#L74-L84)。本次未改動或部署 gohakka-infra。
 
 完整後端回歸 139 項通過；瀏覽器 15 項通過；Svelte／TypeScript 檢查與正式建置成功。
+
+## Render 線上驗證
+
+在 https://hakkapen.onrender.com 使用真實瀏覽器與實際服務：健康檢查 `translationCandidatesEnabled=true`；短句取得三個海陸候選，三張卡片均標示機器翻譯／未經覆核，第三個可以選用，沒有辭典來源卡片。自由寫字桌新詩回 HTTP 200、四行、單一文稿；散文回 HTTP 200、81 字、單一文稿。兩者 `machine_translation` 候選數均為 0，預覽與實際 API 的單一 `text` 相同。
+
+依使用者後續設定，來源卡片預設收合，點選摘要才展開。此處不影響翻譯候選的顯示與選用；本機來源卡片收合／展開與相關瀏覽器測試四項通過。
