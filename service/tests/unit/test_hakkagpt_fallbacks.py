@@ -102,6 +102,31 @@ async def test_passage_translation_keeps_raw_tool_evidence_after_pronoun_correct
     assert result.evidence['pronoun_review']['changed'] is True
 
 
+async def test_draft_passage_retries_timeout_once_and_preserves_dialect_and_pinyin():
+    client,_=remote('hakka_translate','')
+    prompts=[]
+    async def ask(prompt,**settings):
+        prompts.append((prompt,settings))
+        if len(prompts)==1:raise httpx.ReadTimeout('fixture timeout')
+        return '',['hakka_translate'],[{'name':'hakka_translate','output':'客語（海陸）：阿婆在屋下。\n拼音：actual-reading'}],{}
+    client._ask=ask
+    result=await client.translate_passage('阿婆在家。','hailu',True)
+    assert result.adequate and len(prompts)==2 and prompts[0]==prompts[1]
+    assert result.pinyin['dialect']=='hailu' and result.pinyin['text']=='actual-reading'
+    assert result.evidence['attempts'][0]['status']=='timeout'
+
+
+async def test_draft_passage_does_not_retry_unauthorized_response():
+    client,_=remote('hakka_translate','');calls=[]
+    async def ask(*args,**kwargs):
+        calls.append(1)
+        response=httpx.Response(401,request=httpx.Request('POST','https://fixture.test'))
+        raise httpx.HTTPStatusError('unauthorized',request=response.request,response=response)
+    client._ask=ask
+    result=await client.translate_passage('阿婆在家。')
+    assert result.status=='unauthorized' and len(calls)==1
+
+
 async def test_duplicate_tool_translations_are_displayed_only_once():
     client, _ = remote('hakka_translate', '')
     async def ask(*_, **__):

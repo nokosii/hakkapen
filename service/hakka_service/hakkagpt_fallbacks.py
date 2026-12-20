@@ -95,6 +95,11 @@ class HakkaGPTFallbacks:
             return direct_answer(reply) if clean else reply, calls, results, evidence
 
     async def translate_passage(self, text, dialect='sixian', include_pinyin=False):
+        async def operation(part):
+            return await self._translate_passage(part,dialect,include_pinyin)
+        return await self._retry_transient(operation,text)
+
+    async def _translate_passage(self, text, dialect='sixian', include_pinyin=False):
         """Translate a bounded draft segment, accepting only real GoHakka tool output."""
         labels = {'sixian': '四縣', 'hailu': '海陸'}
         if dialect not in labels or not text.strip() or len(text) > 250:

@@ -105,3 +105,33 @@ async def test_poetry_cannot_silently_return_an_unbroken_prose_paragraph():
     async def translate(text, dialect): pytest.fail('Wrong format must stop before translation')
     with pytest.raises(WritingUnavailable, match='新詩分行'):
         await HakkaDraftGenerator(Knowledge(), compose, translate).generate('雨天', '阿婆', genre='poetry')
+
+
+async def test_poetry_repairs_invalid_line_format_once_before_translation():
+    prompts=[];translated=[]
+    async def compose(prompt):
+        prompts.append(prompt)
+        value={'text':'一整段沒有分行的創作。'} if len(prompts)==1 else {'stanzas':[['雨落在屋簷','阿婆收起衣裳'],['池塘有蛙鳴','我聽見家的聲音']]}
+        return json.dumps(value,ensure_ascii=False),[],[],{}
+    async def translate(text,dialect):
+        translated.append(text);return Answer(text,adequate=True)
+    result=await HakkaDraftGenerator(Knowledge(),compose,translate,overrides={}).generate('雨天','阿婆',genre='poetry')
+    assert len(prompts)==2 and 'previous_draft' in prompts[1]
+    assert len(translated)==4 and result['text']=='雨落在屋簷\n阿婆收起衣裳\n\n池塘有蛙鳴\n我聽見家的聲音'
+
+
+@pytest.mark.parametrize('structured',[False,True])
+async def test_poetry_accepts_twelve_lines_without_artificial_eight_line_failure(structured):
+    lines=[f'詩行第{i}句' for i in range(12)]
+    async def compose(_):return json.dumps({'stanzas':[lines[:6],lines[6:]]} if structured else {'text':'\n'.join(lines)},ensure_ascii=False),[],[],{}
+    async def translate(text,dialect):return Answer(text,adequate=True)
+    result=await HakkaDraftGenerator(Knowledge(),compose,translate,overrides={}).generate('主題','關鍵字',genre='poetry',length=400)
+    assert len([line for line in result['text'].splitlines() if line])==12
+
+
+async def test_poetry_decodes_double_escaped_line_breaks_without_recomposition():
+    calls=[]
+    async def compose(_):calls.append(1);return json.dumps({'text':'第一行\\n第二行\\n\\n第三行\\n第四行'}),[],[],{}
+    async def translate(text,dialect):return Answer(text,adequate=True)
+    result=await HakkaDraftGenerator(Knowledge(),compose,translate,overrides={}).generate('主題','關鍵字',genre='poetry')
+    assert len(calls)==1 and result['text']=='第一行\n第二行\n\n第三行\n第四行'
