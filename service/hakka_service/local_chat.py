@@ -164,7 +164,7 @@ def local_chat_router(pipeline: LocalPipeline, path, *, api_key='local-prototype
                 store.write("UPDATE requests SET status='running' WHERE id=?", (request_id,))
                 result, trace = await pipeline.answer(row['input'], stage)
                 if not result.pinyin: result = finalize_answer(row['input'], result)
-                metadata = {name: getattr(result, name) for name in ('citations','grounding_status','grounding_message','pinyin','candidates','prompt_version','normalizations')}
+                metadata = {name: getattr(result, name) for name in ('citations','grounding_status','grounding_message','pinyin','candidates','prompt_version','normalizations','translation_notice')}
                 if research:
                     for change in result.normalizations: research.event(row.get('log_owner') or row['user'],'normalization_applied',{'scope':'answer','normalizations':[change]},row['session'])
                 units = result.units or [{'index':0,'language':'zh','text':result.text}]

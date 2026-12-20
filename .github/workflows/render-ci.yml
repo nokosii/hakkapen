@@ -19,7 +19,7 @@ jobs:
         env:
           PYTHONPATH: service
           HAKKA_TEST_PRIORITY_DATABASE: deploy/render/seed/priority-knowledge.sqlite3
-        run: python -m pytest service/tests/unit/test_render_knowledge.py service/tests/unit/test_local_chat.py service/tests/unit/test_hakkagpt_fallbacks.py service/tests/unit/test_writing.py service/tests/unit/test_draft_generation.py service/tests/unit/test_gemini.py service/tests/unit/test_render_bootstrap.py service/tests/unit/test_sovereignty.py -q
+        run: python -m pytest service/tests/unit/test_render_knowledge.py service/tests/unit/test_local_chat.py service/tests/unit/test_hakkagpt_fallbacks.py service/tests/unit/test_writing.py service/tests/unit/test_draft_generation.py service/tests/unit/test_gemini.py service/tests/unit/test_render_bootstrap.py service/tests/unit/test_sovereignty.py service/tests/unit/test_infra_translation.py -q
       - name: Fixed source and contract evaluation
         run: python scripts/evaluate_sovereignty.py --output outputs/evaluation.json
       - run: bun install --frozen-lockfile

@@ -23,11 +23,14 @@ class Answer:
     grounding_message: str = ''
     prompt_version: str = 'sovereignty-1'
     normalizations: list[dict] = field(default_factory=list)
+    translation_notice: str = ''
 
 
 def finalize_answer(question, answer, retrieved=0):
+    machine_candidates=[row for row in answer.candidates if row.get('source_type')=='machine_translation']
     metadata = contract(answer.text, answer.sources, dialect_for(question), pinyin_requested(question), answer.pinyin or None, retrieved)
     for key, value in metadata.items(): setattr(answer, key, value)
+    if machine_candidates:answer.candidates=machine_candidates
     if not any(row['source_type'] == 'knowledge' for row in metadata['citations']) and answer.status not in {'translated','matched','clarification'}:
         import re
         answer.text = re.sub(r'(?:根據|依據|參照|依照)(?:本機|優先|上述|這部|該|此)?(?:客語)?(?:熟語典|辭典|字典|知識庫)', '以下內容未附可核對的辭典筆目', answer.text)

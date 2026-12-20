@@ -69,3 +69,5 @@ Gemini（預設 `gemini-2.5-flash`，可用 `GEMINI_MODEL` 調整）處理創作
 ## 附件路線圖版本
 
 來源分級、候選、潤稿差異、事件匯出與社群覆核詳見 [實作與設定](sovereignty-implementation.md)。研究全文紀錄預設關閉，管理與匯出需另設 token。P2 外部服務與授權缺口詳列於該文件。
+
+新版短句多候選翻譯須另設 `GOHAKKA_TRANSLATE_URL=https://gi.ouob.net` 與 `GOHAKKA_TRANSLATE_TOKEN`（infra JWT，與語音金鑰分開）。本機秘密不會隨 Git 推送至 Render；串接規則及驗證見 [新版翻譯](infra-translation.md)。

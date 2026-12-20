@@ -52,3 +52,18 @@ test('governance page shows actual capabilities and protects admin access',async
  await expect(page.getByRole('status')).toContainText('admin_token_required');
  await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
 });
+
+test('all machine candidates remain visible although only the first appears in the answer',async({page})=>{
+ const words=['今晡日天時當好。','今晡日天時盡好。','今晡日好天。'];
+ const candidates=words.map((word,index)=>({id:'mt-fixture-'+index,source_id:'mt-fixture-'+index,word,entry:word,meaning:'今天天氣很好',gloss:'今天天氣很好',source_type:'machine_translation',source_level:'MT',source_name:'GoHakka 新版翻譯 API',review_status:'未經覆核',license_status:'機器生成',dialect:'sixian',region:'未標示',probability:[.6,.3,.1][index],context:'原文',difference:'機器翻譯候選，未經人工覆核',rank_reason:'相對機率不是正確率',pinyin:{text:'',system:'未取得',dialect:'sixian',verified:false}}));
+ await page.route('**/api/v2/assistant/sessions/*/messages*',route=>route.fulfill({json:{items:[{id:'mt-history',role:'assistant',content:words[0],created_at:new Date().toISOString(),finished_reason:'completed',citations:[],grounding_status:'no_hit',candidates}],has_more:false,next_before:null}}));
+ await page.goto('/?user=machine-ui-'+crypto.randomUUID());await page.getByTestId('new-session').click();
+ const evidence=page.getByTestId('answer-evidence').last();
+ await expect(evidence.getByTestId('candidate-card')).toHaveCount(3);
+ await expect(evidence.getByText('機器翻譯 · 未經覆核',{exact:true})).toHaveCount(3);
+ await expect(evidence.getByTestId('citation-card')).toHaveCount(0);
+ await expect(evidence).toContainText('不是正確率');
+ await evidence.getByTestId('candidate-card').last().getByRole('button',{name:'選用此說法',exact:true}).click();
+ await expect(evidence.getByRole('button',{name:'已選用',exact:true})).toBeVisible();
+ await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
+});

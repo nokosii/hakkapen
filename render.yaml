@@ -25,6 +25,10 @@ services:
         sync: false
       - key: GOHAKKA_TTS_TOKEN
         sync: false
+      - key: GOHAKKA_TRANSLATE_URL
+        value: https://gi.ouob.net
+      - key: GOHAKKA_TRANSLATE_TOKEN
+        sync: false
       - key: HAKKA_LOCAL_API_KEY
         generateValue: true
       - key: HAKKA_DATA_DIR

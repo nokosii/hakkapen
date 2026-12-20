@@ -18,6 +18,7 @@ from hakka_service.storage_health import data_volume_mounted
 from hakka_service.knowledge_evidence import KnowledgeEvidenceJudge
 from hakka_service.research_store import ResearchStore
 from hakka_service.sovereignty_api import sovereignty_router
+from hakka_service.infra_translation import InfraTranslation
 from pydantic import BaseModel, Field
 from typing import Literal
 from fastapi import HTTPException, Request
@@ -44,7 +45,7 @@ class DraftRequest(BaseModel):
     session_id: str = Field(default='',max_length=128)
 
 
-def create_app(path, *, translate=None, search=None, compose=None, translate_passage=None, local_api_key='local-prototype', assess_knowledge=None, search_with_context=None):
+def create_app(path, *, translate=None, search=None, compose=None, translate_passage=None, local_api_key='local-prototype', assess_knowledge=None, search_with_context=None, translation_candidates_enabled=False):
     store = ResearchStore(Path(path).parent / 'sovereignty.sqlite3')
     knowledge = PriorityKnowledge(path, governance=store)
     app = FastAPI(title='本機客語優先知識庫', docs_url=None, redoc_url=None)
@@ -88,7 +89,7 @@ def create_app(path, *, translate=None, search=None, compose=None, translate_pas
 
     @app.get('/health')
     def health():
-        return {'available': knowledge.available, 'sources': knowledge.sources(), 'chat_backend':'local_ordered',
+        return {'available': knowledge.available, 'sources': knowledge.sources(), 'chat_backend':'local_ordered','translationCandidatesEnabled':translation_candidates_enabled,
                 'dataVolumeMounted': data_volume_mounted(path)}
 
     @app.get('/search')
@@ -114,7 +115,8 @@ if __name__ == '__main__':
                               os.environ.get('HAKKA_TESTUI_API_KEY',''))
     composer = GeminiComposer(os.environ['GEMINI_API_KEY'], os.environ.get('GEMINI_MODEL', 'gemini-2.5-flash'), fallback=remote.compose).compose if os.environ.get('GEMINI_API_KEY') else remote.compose
     remote.pronoun_reviewer = composer
+    translation=InfraTranslation(os.environ.get('GOHAKKA_TRANSLATE_URL','https://gi.ouob.net'),os.environ.get('GOHAKKA_TRANSLATE_TOKEN',''),remote,pronoun_reviewer=composer)
     judge = KnowledgeEvidenceJudge(GeminiComposer(os.environ['GEMINI_API_KEY'], os.environ.get('GEMINI_MODEL', 'gemini-2.5-flash')).compose).assess if os.environ.get('GEMINI_API_KEY') else None
-    uvicorn.run(create_app(args.database,translate=remote.translate,search=remote.search,compose=composer,
-                          translate_passage=remote.translate_passage,local_api_key=os.environ.get('HAKKA_LOCAL_API_KEY','local-prototype'),assess_knowledge=judge,search_with_context=remote.search_with_context),
+    uvicorn.run(create_app(args.database,translate=translation.translate,search=remote.search,compose=composer,
+                          translate_passage=remote.translate_passage,local_api_key=os.environ.get('HAKKA_LOCAL_API_KEY','local-prototype'),assess_knowledge=judge,search_with_context=remote.search_with_context,translation_candidates_enabled=bool(translation.token)),
                 host='127.0.0.1',port=args.port,access_log=False)
