@@ -13,7 +13,7 @@ export type WritingUse = typeof writingUses[number]['id'];
 export type PromptInput = { task: WritingUse; dialect: '四縣' | '海陸'; content: string; context: string; audience: string; depth: '簡明說明' | '比較用法' | '研究整理'; direction: '華語轉客語' | '客語轉華語'; language: '客語文章' | '保留客家生活感的華語文章' };
 export function buildWritingPrompt(input: PromptInput): string {
  const content = input.content.trim(); if (!content) return '';
- const shared = [`任務：${writingUses.find(use => use.id === input.task)!.title}`, `客語腔調：${input.dialect}。`];
+ const shared = [`任務：${writingUses.find(use => use.id === input.task)!.title}`, `客語腔調：${input.dialect}。`, '客家主體原則（sovereignty-1）：以客家人的生活與語境理解問題；文化習俗交代地方脈絡，必要時提醒禮俗，歷史議題保留多元觀點。沒有可靠來源就明示，不補造禁忌、歷史或客語說法。'];
  if (input.context.trim()) shared.push(`情境：${input.context.trim()}`, '請以這個情境決定回答及例句的人物、場合、語氣與說明程度，並保持下方原始內容的意思；不要忽略情境或擅自補造史實。');
  if (input.audience.trim()) shared.push(`讀者或說話對象：${input.audience.trim()}`);
  const instructions: Record<WritingUse, string> = {

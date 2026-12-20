@@ -105,7 +105,8 @@ async def test_dictionary_gloss_must_not_stand_in_for_requested_historical_backg
     async def stage(*_): pass
     answer, trace = await LocalPipeline(knowledge, translate=translate, search=search,
         assess_knowledge=KnowledgeEvidenceJudge(compose).assess).answer(question, stage)
-    assert answer.text == '有依據的歷史說明'
+    assert answer.text == '仍待查證的歷史說明'
+    assert answer.grounding_status != 'hit'
     assert trace[0]['status'] == 'insufficient'
     assert trace[0]['evidence']['relevance_review']['status'] == 'insufficient'
 

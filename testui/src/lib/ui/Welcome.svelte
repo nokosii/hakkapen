@@ -1,7 +1,11 @@
 <script lang="ts">
  import Icon from './Icon.svelte';
+ import { getContext } from 'svelte';
+ import { NO_INTERACTIONS, type Interactions } from '$lib/interactions';
+ const interactions = getContext<Interactions>('hakka-interactions') ?? NO_INTERACTIONS;
  import PolishPanel from './PolishPanel.svelte';
  import AIDraftPanel from './AIDraftPanel.svelte';
+ import WritingScaffold from './WritingScaffold.svelte';
  let { onSuggest, userId }: { onSuggest: (text: string) => void; userId: string } = $props();
  const audiences = [
   { id: 'student', label: '學生', purpose: '把想說的，寫得更貼切', task: '作文裡想寫出人物的心情？先從一個意思，找貼切的客語熟語。', prompts: ['形容火上加油的客語有哪些', '挖東牆補西牆有哪些客語的說法'] },
@@ -57,6 +61,7 @@
   </div>
   <div class="audience-row"><span class="section-label">今天，我想以這個身分書寫</span><div class="audiences" aria-label="書寫身分">{#each audiences as item}<button aria-pressed={role === item.id} class:active={role === item.id} onclick={() => role = item.id}>{item.label}</button>{/each}</div></div>
   <AIDraftPanel draft={manuscript} {role} {userId} onApply={(text, mode) => { previousDraft = manuscript; manuscript = mode === 'append' && manuscript.trim() ? manuscript + '\n\n' + text : text; copied = false; }} />
+  <WritingScaffold {role} {userId} {onSuggest} onInsert={text=>{previousDraft=manuscript;manuscript+=(manuscript?'\n\n':'')+text;}} />
   <div class="desk-grid">
    <section class="draft-panel" aria-labelledby="draft-heading">
     <div class="panel-heading"><div><span class="step">01 · 留下想法</span><h3 id="draft-heading">我的書寫草稿</h3></div><span class="save-state" role="status">{storageError ? '無法自動儲存，請下載草稿' : '自動保存在此瀏覽器'}</span></div>
@@ -74,7 +79,7 @@
    </aside>
   </div>
   <PolishPanel draft={manuscript} {role} onApply={(text) => { previousDraft = manuscript; manuscript = text; copied = false; }} />
-  {#if previousDraft !== null}<div class="restore"><span>已保留套用前的草稿。</span><button onclick={() => { manuscript = previousDraft ?? manuscript; previousDraft = null; copied = false; }} data-testid="polish-restore">還原套用前草稿</button></div>{/if}
+  {#if previousDraft !== null}<div class="restore"><span>已保留套用前的草稿。</span><button onclick={() => { interactions.event('polish_reverted',{chars:previousDraft?.length ?? 0}); manuscript = previousDraft ?? manuscript; previousDraft = null; copied = false; }} data-testid="polish-restore">還原套用前草稿</button></div>{/if}
   <section class="inspiration" aria-labelledby="inspiration-heading">
    <div class="inspiration-heading"><div><span class="step">給{audience.label}的書寫起點</span><h3 id="inspiration-heading">{audience.purpose}</h3></div><p>{audience.task}</p></div>
    <div class="prompts">{#each audience.prompts as prompt}<button onclick={() => onSuggest(prompt)}><span>{prompt}</span><span aria-hidden="true">↗</span></button>{/each}</div>

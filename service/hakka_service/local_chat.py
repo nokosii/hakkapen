@@ -13,11 +13,11 @@ import sqlite3
 import time
 import uuid
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from .local_pipeline import LocalPipeline
+from .local_pipeline import LocalPipeline, finalize_answer
 
 
 def now():
@@ -32,6 +32,10 @@ class Store:
         self.write('''CREATE TABLE IF NOT EXISTS tokens(hash TEXT PRIMARY KEY,user TEXT,expires REAL)''')
         self.write('''CREATE TABLE IF NOT EXISTS messages(seq INTEGER PRIMARY KEY AUTOINCREMENT,session TEXT,item TEXT)''')
         self.write('''CREATE TABLE IF NOT EXISTS requests(id TEXT PRIMARY KEY,session TEXT,user TEXT,input TEXT,seq INTEGER,status TEXT,reply TEXT,trace TEXT DEFAULT '[]')''')
+        if 'result_json' not in {row['name'] for row in self.read('PRAGMA table_info(requests)')}:
+            self.write("ALTER TABLE requests ADD COLUMN result_json TEXT DEFAULT '{}'")
+        if 'log_owner' not in {row['name'] for row in self.read('PRAGMA table_info(requests)')}:
+            self.write("ALTER TABLE requests ADD COLUMN log_owner TEXT DEFAULT ''")
         self.write('''CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,request TEXT,event TEXT)''')
         self.write("UPDATE requests SET status='interrupted' WHERE status IN ('queued','running')")
 
@@ -52,9 +56,10 @@ class Submission(BaseModel):
     session_id: str = Field(max_length=128)
     request_id: str = Field(max_length=128)
     text: str = Field(min_length=1, max_length=6000)
+    research_consent: bool = False
 
 
-def local_chat_router(pipeline: LocalPipeline, path, *, api_key='local-prototype'):
+def local_chat_router(pipeline: LocalPipeline, path, *, api_key='local-prototype', research=None):
     store = Store(path)
     router = APIRouter(prefix='/api/v2')
     tasks = {}; locks = {}
@@ -82,7 +87,7 @@ def local_chat_router(pipeline: LocalPipeline, path, *, api_key='local-prototype
     def state(row):
         return {'request_id': row['id'], 'session_id': row['session'], 'accepted_seq': row['seq'],
                 'run_id': row['id'], 'status': row['status'], 'reply': row['reply'], 'active_run_id': None,
-                'source_trace': json.loads(row['trace'])}
+                'source_trace': json.loads(row['trace']), **json.loads(row.get('result_json') or '{}')}
 
     @router.post('/auth/tokens', status_code=201)
     def token(authorization: str = Header(default=''), x_user_id: str = Header(default='')):
@@ -158,14 +163,18 @@ def local_chat_router(pipeline: LocalPipeline, path, *, api_key='local-prototype
             async with locks.setdefault(row['session'], asyncio.Lock()):
                 store.write("UPDATE requests SET status='running' WHERE id=?", (request_id,))
                 result, trace = await pipeline.answer(row['input'], stage)
+                if not result.pinyin: result = finalize_answer(row['input'], result)
+                metadata = {name: getattr(result, name) for name in ('citations','grounding_status','grounding_message','pinyin','candidates','prompt_version','normalizations')}
+                if research:
+                    for change in result.normalizations: research.event(row.get('log_owner') or row['user'],'normalization_applied',{'scope':'answer','normalizations':[change]},row['session'])
                 units = result.units or [{'index':0,'language':'zh','text':result.text}]
                 for unit in units:
                     emit(request_id, {'type':'TEXT_BLOCK_DELTA','reply_id':request_id,'block_id':f"text-{unit['index']}",'delta':unit['text'],'unit':unit})
                     blocks.append({'type':'text','text':unit['text']})
                 item = {'id':request_id,'role':'assistant','created_at':now(),'content':blocks,'units':units,
-                        'finished_reason':'completed','source_trace':trace,'backend':'local_ordered'}
+                        'finished_reason':'completed','source_trace':trace,'backend':'local_ordered', **metadata}
                 store.message(row['session'], item)
-                store.write("UPDATE requests SET status='completed',reply=?,trace=? WHERE id=?", (result.text,json.dumps(trace),request_id))
+                store.write("UPDATE requests SET status='completed',reply=?,trace=?,result_json=? WHERE id=?", (result.text,json.dumps(trace),json.dumps(metadata,ensure_ascii=False),request_id))
                 store.write('UPDATE sessions SET title=coalesce(title,?),activity=? WHERE id=?', (row['input'][:28],now(),row['session']))
         except asyncio.CancelledError:
             store.write("UPDATE requests SET status='cancelled' WHERE id=?", (request_id,))
@@ -197,7 +206,7 @@ def local_chat_router(pipeline: LocalPipeline, path, *, api_key='local-prototype
             await asyncio.sleep(0.05)
 
     @router.post('/assistant/text/stream')
-    async def submit(body: Submission, owner=Depends(user)):
+    async def submit(body: Submission, request: Request, owner=Depends(user)):
         own(body.session_id, owner)
         existing = store.read('SELECT * FROM requests WHERE id=?', (body.request_id,))
         if existing:
@@ -208,6 +217,8 @@ def local_chat_router(pipeline: LocalPipeline, path, *, api_key='local-prototype
             sequence = store.read('SELECT count(*) AS n FROM requests WHERE session=?',(body.session_id,))[0]['n']+1
             store.write('INSERT INTO requests(id,session,user,input,seq,status) VALUES(?,?,?,?,?,?)',(body.request_id,body.session_id,owner,body.text,sequence,'queued'))
             store.message(body.session_id, {'id':'user-'+body.request_id,'role':'user','content':body.text,'created_at':now()})
+            store.write('UPDATE requests SET log_owner=? WHERE id=?',(request.headers.get('x-hakka-owner',owner),body.request_id))
+            if research: research.event(request.headers.get('x-hakka-owner',owner),'query_submitted',{'chars':len(body.text),'query':body.text,'consent':body.research_consent},body.session_id)
             tasks[body.request_id] = asyncio.create_task(execute(body.request_id))
         return StreamingResponse(stream(body.request_id,owner),media_type='text/event-stream',headers={'Cache-Control':'no-cache','X-Accel-Buffering':'no'})
 

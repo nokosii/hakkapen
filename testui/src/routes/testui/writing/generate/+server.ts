@@ -1,7 +1,8 @@
 import { env } from '$env/dynamic/private';
 import { json, type RequestHandler } from '@sveltejs/kit';
+import { publicWritingResult, ownerId } from '$lib/server/response-contract';
 
-export const POST: RequestHandler = async ({ request, fetch }) => {
+export const POST: RequestHandler = async ({ request, fetch, locals }) => {
  let body;
  try { body = await request.json(); } catch { return json({ message: '無法讀取主題與關鍵字。' }, { status: 400 }); }
  if (body && typeof body === 'object') {
@@ -17,12 +18,11 @@ export const POST: RequestHandler = async ({ request, fetch }) => {
  try {
   const base = env.HAKKA_TESTUI_LOCAL_KB_URL || 'http://127.0.0.1:8051';
   const response = await fetch(`${base.replace(/\/$/, '')}/writing/generate`, {
-   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+   method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hakka-Owner':ownerId(locals.loginId) }, body: JSON.stringify(body),
    signal: AbortSignal.any([request.signal, AbortSignal.timeout(300000)])
   });
   const result = await response.json();
-  return json(response.ok ? { text: result.text, terms: result.terms, dialect: result.dialect, warnings: result.warnings,
-   genre: result.genre, audience: result.audience, tone: result.tone } :
+  return json(response.ok ? publicWritingResult(result) :
    { message: result.message || 'AI 客語草稿暫時無法產生，原稿未更動。' }, { status: response.status, headers: { 'Cache-Control': 'no-store' } });
  } catch { return json({ message: '文稿產生連線中斷或逾時，原稿未更動。請稍後重試。' }, { status: 503 }); }
 };

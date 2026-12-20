@@ -34,4 +34,5 @@ docs/reports/
 **/.svelte-kit
 **/test-results
 **/playwright-report
+**/sovereignty.sqlite3*
 deploy/test-site/

@@ -30,7 +30,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 
 	if (settings.proxy && event.url.pathname.startsWith(PROXIED_PREFIX)) {
-		return proxyToGateway(event.request, settings.gatewayUrl);
+		return proxyToGateway(event.request, settings.gatewayUrl, fetch, `visitor-${event.locals.loginId}`);
 	}
 	return resolve(event);
 };

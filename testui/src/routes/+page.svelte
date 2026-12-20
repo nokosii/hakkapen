@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, onMount, setContext, tick } from 'svelte';
+	import { onDestroy, onMount, setContext, tick, untrack } from 'svelte';
 	import {
 		createApi,
 		createChat,
@@ -21,7 +21,7 @@
 	import ConversationWelcome from '$lib/ui/ConversationWelcome.svelte';
 	import ScenarioDesk from '$lib/ui/ScenarioDesk.svelte';
 
- let { data }: { data: { guarded: boolean; localChat?: boolean; visitorId?: string | null } } = $props();
+ let { data }: { data: { guarded: boolean; localChat?: boolean; visitorId?: string | null; researchMode?: boolean } } = $props();
 
 	const DEFAULT_USER = 'tester-a';
 	async function suggest(text: string) {
@@ -33,6 +33,18 @@
 
 	let chat: ChatController | null = null;
 	let view = $state<ChatState | null>(null);
+ let researchConsent = $state(false);
+ setContext('remember-vocabulary',(word:string,meaning:string)=>untrack(()=>{
+  if(!view)return;
+  try {const key=`hakkagpt-vocabulary-v1:${view.userId}`;const rows=JSON.parse(localStorage.getItem(key)||'[]');
+   localStorage.setItem(key,JSON.stringify([{word,meaning},...rows.filter((row:{word:string})=>row.word!==word)].slice(0,100)));}catch{}
+ }));
+ setContext('hakka-interactions', {
+  meta: () => untrack(() => ({session_id:view?.sessionId ?? '',research_consent:researchConsent})),
+  event: (event_type:string,payload:Record<string,unknown> = {}) => untrack(() => {
+   void fetch('/testui/sovereignty/event',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({event_type,session_id:view?.sessionId ?? '',payload:{...payload,consent:researchConsent}})}).catch(() => {});
+  })
+ });
 	let drawerOpen = $state(false);
 	let workspace = $state<'conversation' | 'free' | 'scenario'>('conversation');
 	let deskNotice = $state('');
@@ -123,7 +135,14 @@
 
 	async function connect(userId: string, sessionId: string | null = null) {
 		chat?.dispose();
-		const api = createApi({ baseUrl: '', getToken: tokenCache(mint(userId)) });
+		function consentRequest(input: RequestInfo | URL, init: RequestInit = {}) {
+   if (String(input).endsWith('/assistant/text/stream') && typeof init?.body === 'string') {
+    return fetch(input,{...init,body:JSON.stringify({...JSON.parse(init.body),research_consent:researchConsent})});
+   }
+   return fetch(input,init);
+  }
+  const consentFetch = Object.assign(consentRequest, fetch);
+  const api = createApi({ baseUrl: '', getToken: tokenCache(mint(userId)), fetch: consentFetch });
 		const next = createChat({ api, userId });
 		chat = next;
 		next.subscribe((state) => {
@@ -195,7 +214,6 @@
 	const running = $derived(
 		!!view && (view.queue.some((r) => r.status === 'running') || view.turns.some((t) => t.status === 'running'))
 	);
-	const live = $derived(!!view && view.turns.some((t) => t.phase !== 'done'));
 	const recovering = $derived(!!view && view.turns.some((t) => t.phase === 'recovering' || t.phase === 'polling'));
 	const stopResult = $derived(view?.lastStop ? stopLabel(view.lastStop.outcome) : null);
 </script>
@@ -228,14 +246,6 @@
 			<div class="status">
 				{#if recovering}
 					<Badge of={RECOVERING} testid="connection" />
-				{/if}
-				{#if live}
-					<button
-						class="ghost"
-						onclick={() => {
-							chat?.dropConnections();
-						}}
-						title="中斷目前的串流，測試自動恢復" data-testid="drop-connection"><Icon name="plug" /><span class="drop-label">模擬斷線</span></button>
 				{/if}
 			</div>
 		</header>
@@ -276,6 +286,7 @@
 			<Composer bind:text={draft} disabled={recoveringSession} canStop={running} stopping={!!view.stopping} onSend={send} onStop={() => chat?.stop()} />
 		{/if}
 		<footer class="footnote">
+   {#if data.researchMode}<label class="research-consent"><input type="checkbox" bind:checked={researchConsent} />我同意本次互動供研究分析；草稿全文僅在研究設定允許時記錄，可隨時取消。</label>{/if}
 			<p class="credits"><strong class="credit-unit"><span>執行單位：</span><span>國立聯合大學客家研究學院、</span><span>智慧客家實驗室</span></strong><span class="credit-divider" aria-hidden="true">|</span><strong class="credit-unit"><span>補助單位：</span><span>客家委員會</span></strong></p>
 		</footer>
 	</main>
@@ -408,9 +419,6 @@
 			order: 3;
 			width: 100%;
 			justify-content: space-between;
-		}
-		.drop-label {
-			display: none;
 		}
 	}
 	@media (max-width: 580px) {

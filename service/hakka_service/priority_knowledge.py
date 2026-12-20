@@ -7,6 +7,7 @@ import sqlite3
 import unicodedata
 
 from .retrieval_queries import retrieval_queries
+from .sovereignty import source_fields, entry_id
 
 
 def tokens(text: str) -> list[str]:
@@ -18,8 +19,23 @@ def tokens(text: str) -> list[str]:
 
 
 class PriorityKnowledge:
-    def __init__(self, path: str | Path):
+    def __init__(self, path: str | Path, governance=None):
         self.path = Path(path) if path else None
+        self.governance = governance
+
+    def decorate(self, row):
+        item = dict(row)
+        raw = json.loads(item.get('raw_json', '{}'))
+        item.update(source_fields(raw)); item['pinyin_verified'] = True
+        item['document_name'] = item.get('source_name', item.get('document_name', '徐兆泉客語熟語典'))
+        item['entry_id'] = entry_id(item)
+        if self.governance:
+            revision = self.governance.latest(item['entry_id'])
+            if revision and revision['status'] in {'withdrawn','pending'}: return None
+            if revision:
+                item.update(revision)
+                item['content'] = f"{item['headword']}：{item['meaning']}"
+        return item
 
     @property
     def available(self) -> bool:
@@ -85,14 +101,54 @@ class PriorityKnowledge:
                         if linked is not None and linked['record_id'] not in known:
                             known.add(linked['record_id']); cross_references.add(linked['record_id']); ranked.append((score-2,linked,False))
         ranked.sort(key=lambda pair: (-pair[0], pair[1]['source_priority'], pair[1]['rank'], pair[1]['source_row']))
-        return [{
+        results = [{
             'id': row['record_id'], 'chunk_id': row['record_id'],
             'content': row['content'], 'headword': row['headword'],
             'meaning': row['meaning'], 'document_name': row['source_name'],
             'source_file': row['source_file'], 'sheet': row['sheet'], 'source_row': row['source_row'],
             'source_priority': row['source_priority'], 'retrieval_backend': 'local_priority',
             'match_kind': 'exact' if exact else 'cross_reference' if row['record_id'] in cross_references else 'partial',
-        } for _, row, exact in ranked[:max(1, min(limit, 20))]]
+            'relevance_score': score,
+            'raw_json': row['raw_json'],
+        } for score, row, exact in ranked[:max(1, min(limit, 20))]]
+        decorated = [self.decorate(row) for row in results]
+        output = [{key: value for key, value in row.items() if key != 'raw_json'} for row in decorated if row
+                  and (not row.get('version') or core in row['headword']+'\n'+row['meaning'] or all(term in row['headword']+'\n'+row['meaning'] for term in terms))]
+        if self.governance:
+            present = {row['entry_id'] for row in output}
+            for row in self.governance.supplement_entries(include_revisions=True):
+                if row['entry_id'] in present: continue
+                body = row.get('headword','') + '\n' + row.get('meaning','')
+                if core not in body and not all(term in body for term in terms): continue
+                identifier = row['entry_id']
+                output.append({**row, 'id':identifier, 'chunk_id':identifier + ':v' + str(row['version']),
+                    'content':body, 'match_kind':'exact' if core in body else 'partial', 'pinyin_by_dialect':row.get('pinyin_by_dialect',{}),
+                    'source_row':row.get('source_row',0), 'document_name':row.get('document_name','社群覆核資料')})
+        return output[:20]
+
+    def get_entry(self, identifier):
+        if self.governance:
+            latest = self.governance.latest(identifier)
+            if latest: return {**latest, 'entry_id':identifier}
+        if not self.available: return None
+        with closing(sqlite3.connect(self.path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+            db.row_factory = sqlite3.Row
+            for row in db.execute('SELECT * FROM records'):
+                item = dict(row, document_name=row['source_name'], id=row['record_id'], chunk_id=row['record_id'])
+                if entry_id(item) == identifier: return self.decorate(item)
+        return None
+
+    def dialect_coverage(self):
+        if not self.available: return {}
+        counts = {'sixian':{'entries':0,'pinyin_entries':0},'hailu':{'entries':0,'pinyin_entries':0}}
+        with closing(sqlite3.connect(self.path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+            for (encoded,) in db.execute('SELECT raw_json FROM records'):
+                raw = json.loads(encoded)
+                for code,column in [('sixian','四縣腔拼音'),('hailu','海陸腔拼音')]:
+                    counts[code]['entries'] += 1
+                    counts[code]['pinyin_entries'] += bool(str(raw.get(column) or '').strip())
+        for data in counts.values(): data['pinyin_coverage'] = data['pinyin_entries'] / max(1,data['entries'])
+        return counts
 
     def sources(self) -> list[dict]:
         if not self.available:
@@ -124,5 +180,8 @@ class PriorityKnowledge:
             if exact or overlap:
                 matches.append((100 if exact else overlap, row))
         matches.sort(key=lambda item: (-item[0], item[1]['source_row']))
-        return [{'headword': row['headword'], 'meaning': row['meaning'], 'id': row['record_id']}
-                for _, row in matches[:limit]]
+        output = []
+        for _, row in matches[:limit]:
+            item = self.decorate(dict(row, id=row['record_id'], chunk_id=row['record_id']))
+            if item: output.append({key: value for key, value in item.items() if key != 'raw_json'})
+        return output

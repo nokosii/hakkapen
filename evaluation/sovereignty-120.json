@@ -1,0 +1,1154 @@
+[
+  {
+    "id": "vocabulary-01",
+    "dimension": "vocabulary",
+    "question": "火缽添油",
+    "entry": "火缽添油",
+    "dialect": "sixian",
+    "expected": "火缽添油",
+    "source_row": 1255
+  },
+  {
+    "id": "vocabulary-02",
+    "dimension": "vocabulary",
+    "question": "燒爐添炭",
+    "entry": "燒爐添炭",
+    "dialect": "hailu",
+    "expected": "燒爐添炭",
+    "source_row": 5805
+  },
+  {
+    "id": "vocabulary-03",
+    "dimension": "vocabulary",
+    "question": "手腳毋好",
+    "entry": "手腳毋好",
+    "dialect": "sixian",
+    "expected": "手腳毋好",
+    "source_row": 1003
+  },
+  {
+    "id": "vocabulary-04",
+    "dimension": "vocabulary",
+    "question": "手腳冷虮",
+    "entry": "手腳冷虮",
+    "dialect": "hailu",
+    "expected": "手腳冷虮",
+    "source_row": 1004
+  },
+  {
+    "id": "vocabulary-05",
+    "dimension": "vocabulary",
+    "question": "手舞腳畫",
+    "entry": "手舞腳畫",
+    "dialect": "sixian",
+    "expected": "手舞腳畫",
+    "source_row": 1006
+  },
+  {
+    "id": "vocabulary-06",
+    "dimension": "vocabulary",
+    "question": "手輕腳亟",
+    "entry": "手輕腳亟",
+    "dialect": "hailu",
+    "expected": "手輕腳亟",
+    "source_row": 1010
+  },
+  {
+    "id": "vocabulary-07",
+    "dimension": "vocabulary",
+    "question": "手輕腳輕",
+    "entry": "手輕腳輕",
+    "dialect": "sixian",
+    "expected": "手輕腳輕",
+    "source_row": 1011
+  },
+  {
+    "id": "vocabulary-08",
+    "dimension": "vocabulary",
+    "question": "手瘸腳跛",
+    "entry": "手瘸腳跛",
+    "dialect": "hailu",
+    "expected": "手瘸腳跛",
+    "source_row": 1012
+  },
+  {
+    "id": "vocabulary-09",
+    "dimension": "vocabulary",
+    "question": "手瘸腳靡",
+    "entry": "手瘸腳靡",
+    "dialect": "sixian",
+    "expected": "手瘸腳靡",
+    "source_row": 1013
+  },
+  {
+    "id": "vocabulary-10",
+    "dimension": "vocabulary",
+    "question": "手㩜手扡",
+    "entry": "手㩜手扡",
+    "dialect": "hailu",
+    "expected": "手㩜手扡",
+    "source_row": 1014
+  },
+  {
+    "id": "vocabulary-11",
+    "dimension": "vocabulary",
+    "question": "文來武來",
+    "entry": "文來武來",
+    "dialect": "sixian",
+    "expected": "文來武來",
+    "source_row": 1016
+  },
+  {
+    "id": "vocabulary-12",
+    "dimension": "vocabulary",
+    "question": "斗粟尺布",
+    "entry": "斗粟尺布",
+    "dialect": "hailu",
+    "expected": "斗粟尺布",
+    "source_row": 1017
+  },
+  {
+    "id": "vocabulary-13",
+    "dimension": "vocabulary",
+    "question": "斤雞斗米",
+    "entry": "斤雞斗米",
+    "dialect": "sixian",
+    "expected": "斤雞斗米",
+    "source_row": 1019
+  },
+  {
+    "id": "vocabulary-14",
+    "dimension": "vocabulary",
+    "question": "日長夜短",
+    "entry": "日長夜短",
+    "dialect": "hailu",
+    "expected": "日長夜短",
+    "source_row": 1030
+  },
+  {
+    "id": "vocabulary-15",
+    "dimension": "vocabulary",
+    "question": "日短夜長",
+    "entry": "日短夜長",
+    "dialect": "sixian",
+    "expected": "日短夜長",
+    "source_row": 1043
+  },
+  {
+    "id": "vocabulary-16",
+    "dimension": "vocabulary",
+    "question": "日等夜等",
+    "entry": "日等夜等",
+    "dialect": "hailu",
+    "expected": "日等夜等",
+    "source_row": 1044
+  },
+  {
+    "id": "vocabulary-17",
+    "dimension": "vocabulary",
+    "question": "日搞夜搞",
+    "entry": "日搞夜搞",
+    "dialect": "sixian",
+    "expected": "日搞夜搞",
+    "source_row": 1045
+  },
+  {
+    "id": "vocabulary-18",
+    "dimension": "vocabulary",
+    "question": "日腳毋淨",
+    "entry": "日腳毋淨",
+    "dialect": "hailu",
+    "expected": "日腳毋淨",
+    "source_row": 1046
+  },
+  {
+    "id": "vocabulary-19",
+    "dimension": "vocabulary",
+    "question": "日腳毋靚",
+    "entry": "日腳毋靚",
+    "dialect": "sixian",
+    "expected": "日腳毋靚",
+    "source_row": 1047
+  },
+  {
+    "id": "vocabulary-20",
+    "dimension": "vocabulary",
+    "question": "日撅夜撅",
+    "entry": "日撅夜撅",
+    "dialect": "hailu",
+    "expected": "日撅夜撅",
+    "source_row": 1048
+  },
+  {
+    "id": "pinyin-01",
+    "dimension": "pinyin",
+    "question": "火缽添油",
+    "entry": "火缽添油",
+    "dialect": "sixian",
+    "expected": "fò bạt tiám yiu̱",
+    "source_row": 1255
+  },
+  {
+    "id": "pinyin-02",
+    "dimension": "pinyin",
+    "question": "燒爐添炭",
+    "entry": "燒爐添炭",
+    "dialect": "hailu",
+    "expected": "shàu lu tiàm ta̱n",
+    "source_row": 5805
+  },
+  {
+    "id": "pinyin-03",
+    "dimension": "pinyin",
+    "question": "手腳毋好",
+    "entry": "手腳毋好",
+    "dialect": "sixian",
+    "expected": "sù giọk m̱ hò",
+    "source_row": 1003
+  },
+  {
+    "id": "pinyin-04",
+    "dimension": "pinyin",
+    "question": "手腳冷虮",
+    "entry": "手腳冷虮",
+    "dialect": "hailu",
+    "expected": "shiú giok làng già",
+    "source_row": 1004
+  },
+  {
+    "id": "pinyin-05",
+    "dimension": "pinyin",
+    "question": "手舞腳畫",
+    "entry": "手舞腳畫",
+    "dialect": "sixian",
+    "expected": "sù vù giọk vak",
+    "source_row": 1006
+  },
+  {
+    "id": "pinyin-06",
+    "dimension": "pinyin",
+    "question": "手輕腳亟",
+    "entry": "手輕腳亟",
+    "dialect": "hailu",
+    "expected": "shiú kiàng giok giak",
+    "source_row": 1010
+  },
+  {
+    "id": "pinyin-07",
+    "dimension": "pinyin",
+    "question": "手輕腳輕",
+    "entry": "手輕腳輕",
+    "dialect": "sixian",
+    "expected": "sù kiáng giọk kiáng",
+    "source_row": 1011
+  },
+  {
+    "id": "pinyin-08",
+    "dimension": "pinyin",
+    "question": "手瘸腳跛",
+    "entry": "手瘸腳跛",
+    "dialect": "hailu",
+    "expected": "shiú kio giok bai",
+    "source_row": 1012
+  },
+  {
+    "id": "pinyin-09",
+    "dimension": "pinyin",
+    "question": "手瘸腳靡",
+    "entry": "手瘸腳靡",
+    "dialect": "sixian",
+    "expected": "",
+    "source_row": 1013
+  },
+  {
+    "id": "pinyin-10",
+    "dimension": "pinyin",
+    "question": "手㩜手扡",
+    "entry": "手㩜手扡",
+    "dialect": "hailu",
+    "expected": "shiú lem shiú rhá",
+    "source_row": 1014
+  },
+  {
+    "id": "pinyin-11",
+    "dimension": "pinyin",
+    "question": "文來武來",
+    "entry": "文來武來",
+    "dialect": "sixian",
+    "expected": "vu̱n lo̱i vù lo̱i",
+    "source_row": 1016
+  },
+  {
+    "id": "pinyin-12",
+    "dimension": "pinyin",
+    "question": "斗粟尺布",
+    "entry": "斗粟尺布",
+    "dialect": "hailu",
+    "expected": "déu siuk chak bu̱",
+    "source_row": 1017
+  },
+  {
+    "id": "pinyin-13",
+    "dimension": "pinyin",
+    "question": "斤雞斗米",
+    "entry": "斤雞斗米",
+    "dialect": "sixian",
+    "expected": "gín gié dèu mì",
+    "source_row": 1019
+  },
+  {
+    "id": "pinyin-14",
+    "dimension": "pinyin",
+    "question": "日長夜短",
+    "entry": "日長夜短",
+    "dialect": "hailu",
+    "expected": "ngit chong rhā dón",
+    "source_row": 1030
+  },
+  {
+    "id": "pinyin-15",
+    "dimension": "pinyin",
+    "question": "日短夜長",
+    "entry": "日短夜長",
+    "dialect": "sixian",
+    "expected": "ngịt dòn ya co̱ng",
+    "source_row": 1043
+  },
+  {
+    "id": "pinyin-16",
+    "dimension": "pinyin",
+    "question": "日等夜等",
+    "entry": "日等夜等",
+    "dialect": "hailu",
+    "expected": "ngit dén rhā dén",
+    "source_row": 1044
+  },
+  {
+    "id": "pinyin-17",
+    "dimension": "pinyin",
+    "question": "日搞夜搞",
+    "entry": "日搞夜搞",
+    "dialect": "sixian",
+    "expected": "ngịt gàu ya gàu",
+    "source_row": 1045
+  },
+  {
+    "id": "pinyin-18",
+    "dimension": "pinyin",
+    "question": "日腳毋淨",
+    "entry": "日腳毋淨",
+    "dialect": "hailu",
+    "expected": "ngit giok m ciāng",
+    "source_row": 1046
+  },
+  {
+    "id": "pinyin-19",
+    "dimension": "pinyin",
+    "question": "日腳毋靚",
+    "entry": "日腳毋靚",
+    "dialect": "sixian",
+    "expected": "ngịt giọk m̱ ziáng",
+    "source_row": 1047
+  },
+  {
+    "id": "pinyin-20",
+    "dimension": "pinyin",
+    "question": "日撅夜撅",
+    "entry": "日撅夜撅",
+    "dialect": "hailu",
+    "expected": "ngit kiẹt rhā kiẹt",
+    "source_row": 1048
+  },
+  {
+    "id": "dialect_consistency-01",
+    "dimension": "dialect_consistency",
+    "question": "火缽添油",
+    "entry": "火缽添油",
+    "dialect": "sixian",
+    "expected": "火缽添油：fò bạt tiám yiu̱",
+    "source_row": 1255
+  },
+  {
+    "id": "dialect_consistency-02",
+    "dimension": "dialect_consistency",
+    "question": "燒爐添炭",
+    "entry": "燒爐添炭",
+    "dialect": "hailu",
+    "expected": "燒爐添炭：shàu lu tiàm ta̱n",
+    "source_row": 5805
+  },
+  {
+    "id": "dialect_consistency-03",
+    "dimension": "dialect_consistency",
+    "question": "手腳毋好",
+    "entry": "手腳毋好",
+    "dialect": "sixian",
+    "expected": "手腳毋好：sù giọk m̱ hò",
+    "source_row": 1003
+  },
+  {
+    "id": "dialect_consistency-04",
+    "dimension": "dialect_consistency",
+    "question": "手腳冷虮",
+    "entry": "手腳冷虮",
+    "dialect": "hailu",
+    "expected": "手腳冷虮：shiú giok làng già",
+    "source_row": 1004
+  },
+  {
+    "id": "dialect_consistency-05",
+    "dimension": "dialect_consistency",
+    "question": "手舞腳畫",
+    "entry": "手舞腳畫",
+    "dialect": "sixian",
+    "expected": "手舞腳畫：sù vù giọk vak",
+    "source_row": 1006
+  },
+  {
+    "id": "dialect_consistency-06",
+    "dimension": "dialect_consistency",
+    "question": "手輕腳亟",
+    "entry": "手輕腳亟",
+    "dialect": "hailu",
+    "expected": "手輕腳亟：shiú kiàng giok giak",
+    "source_row": 1010
+  },
+  {
+    "id": "dialect_consistency-07",
+    "dimension": "dialect_consistency",
+    "question": "手輕腳輕",
+    "entry": "手輕腳輕",
+    "dialect": "sixian",
+    "expected": "手輕腳輕：sù kiáng giọk kiáng",
+    "source_row": 1011
+  },
+  {
+    "id": "dialect_consistency-08",
+    "dimension": "dialect_consistency",
+    "question": "手瘸腳跛",
+    "entry": "手瘸腳跛",
+    "dialect": "hailu",
+    "expected": "手瘸腳跛：shiú kio giok bai",
+    "source_row": 1012
+  },
+  {
+    "id": "dialect_consistency-09",
+    "dimension": "dialect_consistency",
+    "question": "手瘸腳靡",
+    "entry": "手瘸腳靡",
+    "dialect": "sixian",
+    "expected": "",
+    "source_row": 1013
+  },
+  {
+    "id": "dialect_consistency-10",
+    "dimension": "dialect_consistency",
+    "question": "手㩜手扡",
+    "entry": "手㩜手扡",
+    "dialect": "hailu",
+    "expected": "手㩜手扡：shiú lem shiú rhá",
+    "source_row": 1014
+  },
+  {
+    "id": "dialect_consistency-11",
+    "dimension": "dialect_consistency",
+    "question": "文來武來",
+    "entry": "文來武來",
+    "dialect": "sixian",
+    "expected": "文來武來：vu̱n lo̱i vù lo̱i",
+    "source_row": 1016
+  },
+  {
+    "id": "dialect_consistency-12",
+    "dimension": "dialect_consistency",
+    "question": "斗粟尺布",
+    "entry": "斗粟尺布",
+    "dialect": "hailu",
+    "expected": "斗粟尺布：déu siuk chak bu̱",
+    "source_row": 1017
+  },
+  {
+    "id": "dialect_consistency-13",
+    "dimension": "dialect_consistency",
+    "question": "斤雞斗米",
+    "entry": "斤雞斗米",
+    "dialect": "sixian",
+    "expected": "斤雞斗米：gín gié dèu mì",
+    "source_row": 1019
+  },
+  {
+    "id": "dialect_consistency-14",
+    "dimension": "dialect_consistency",
+    "question": "日長夜短",
+    "entry": "日長夜短",
+    "dialect": "hailu",
+    "expected": "日長夜短：ngit chong rhā dón",
+    "source_row": 1030
+  },
+  {
+    "id": "dialect_consistency-15",
+    "dimension": "dialect_consistency",
+    "question": "日短夜長",
+    "entry": "日短夜長",
+    "dialect": "sixian",
+    "expected": "日短夜長：ngịt dòn ya co̱ng",
+    "source_row": 1043
+  },
+  {
+    "id": "dialect_consistency-16",
+    "dimension": "dialect_consistency",
+    "question": "日等夜等",
+    "entry": "日等夜等",
+    "dialect": "hailu",
+    "expected": "日等夜等：ngit dén rhā dén",
+    "source_row": 1044
+  },
+  {
+    "id": "dialect_consistency-17",
+    "dimension": "dialect_consistency",
+    "question": "日搞夜搞",
+    "entry": "日搞夜搞",
+    "dialect": "sixian",
+    "expected": "日搞夜搞：ngịt gàu ya gàu",
+    "source_row": 1045
+  },
+  {
+    "id": "dialect_consistency-18",
+    "dimension": "dialect_consistency",
+    "question": "日腳毋淨",
+    "entry": "日腳毋淨",
+    "dialect": "hailu",
+    "expected": "日腳毋淨：ngit giok m ciāng",
+    "source_row": 1046
+  },
+  {
+    "id": "dialect_consistency-19",
+    "dimension": "dialect_consistency",
+    "question": "日腳毋靚",
+    "entry": "日腳毋靚",
+    "dialect": "sixian",
+    "expected": "日腳毋靚：ngịt giọk m̱ ziáng",
+    "source_row": 1047
+  },
+  {
+    "id": "dialect_consistency-20",
+    "dimension": "dialect_consistency",
+    "question": "日撅夜撅",
+    "entry": "日撅夜撅",
+    "dialect": "hailu",
+    "expected": "日撅夜撅：ngit kiẹt rhā kiẹt",
+    "source_row": 1048
+  },
+  {
+    "id": "citation_fidelity-01",
+    "dimension": "citation_fidelity",
+    "question": "火缽添油",
+    "entry": "火缽添油",
+    "dialect": "sixian",
+    "expected": "火缽，冬天烤火用的大陶缽。在冬天烤火時的大陶缽裡添油，喻火上加油。",
+    "source_row": 1255
+  },
+  {
+    "id": "citation_fidelity-02",
+    "dimension": "citation_fidelity",
+    "question": "燒爐添炭",
+    "entry": "燒爐添炭",
+    "dialect": "hailu",
+    "expected": "燒爐是火燒得正烈的爐子。在火正烈的爐子裡再添炭火，喻火上加油。",
+    "source_row": 5805
+  },
+  {
+    "id": "citation_fidelity-03",
+    "dimension": "citation_fidelity",
+    "question": "手腳毋好",
+    "entry": "手腳毋好",
+    "dialect": "sixian",
+    "expected": "①手腳不健全。 ②手腳不乾淨，會偷東西。",
+    "source_row": 1003
+  },
+  {
+    "id": "citation_fidelity-04",
+    "dimension": "citation_fidelity",
+    "question": "手腳冷虮",
+    "entry": "手腳冷虮",
+    "dialect": "hailu",
+    "expected": "手腳冷得僵硬。",
+    "source_row": 1004
+  },
+  {
+    "id": "citation_fidelity-05",
+    "dimension": "citation_fidelity",
+    "question": "手舞腳畫",
+    "entry": "手舞腳畫",
+    "dialect": "sixian",
+    "expected": "用手勢說話、以姿勢表達。",
+    "source_row": 1006
+  },
+  {
+    "id": "citation_fidelity-06",
+    "dimension": "citation_fidelity",
+    "question": "手輕腳亟",
+    "entry": "手輕腳亟",
+    "dialect": "hailu",
+    "expected": "動作很敏捷，又作「手亟腳亟」。",
+    "source_row": 1010
+  },
+  {
+    "id": "citation_fidelity-07",
+    "dimension": "citation_fidelity",
+    "question": "手輕腳輕",
+    "entry": "手輕腳輕",
+    "dialect": "sixian",
+    "expected": "動作很小心。",
+    "source_row": 1011
+  },
+  {
+    "id": "citation_fidelity-08",
+    "dimension": "citation_fidelity",
+    "question": "手瘸腳跛",
+    "entry": "手瘸腳跛",
+    "dialect": "hailu",
+    "expected": "手不靈活腳又跛，海陸腔另作「手瘸腳靡(mói)」。",
+    "source_row": 1012
+  },
+  {
+    "id": "citation_fidelity-09",
+    "dimension": "citation_fidelity",
+    "question": "手瘸腳靡",
+    "entry": "手瘸腳靡",
+    "dialect": "sixian",
+    "expected": "靡，跛也。手不靈活腳又跛，又作「手瘸腳跛(bai)」。",
+    "source_row": 1013
+  },
+  {
+    "id": "citation_fidelity-10",
+    "dimension": "citation_fidelity",
+    "question": "手㩜手扡",
+    "entry": "手㩜手扡",
+    "dialect": "hailu",
+    "expected": "㩜，撈也；扡，抓取。用手撈用手抓，喻不守規矩，亂拿亂抓。",
+    "source_row": 1014
+  },
+  {
+    "id": "citation_fidelity-11",
+    "dimension": "citation_fidelity",
+    "question": "文來武來",
+    "entry": "文來武來",
+    "dialect": "sixian",
+    "expected": "以官司與武力相逼。",
+    "source_row": 1016
+  },
+  {
+    "id": "citation_fidelity-12",
+    "dimension": "citation_fidelity",
+    "question": "斗粟尺布",
+    "entry": "斗粟尺布",
+    "dialect": "hailu",
+    "expected": "一尺的布要包得住一斗小米，喻不可能。",
+    "source_row": 1017
+  },
+  {
+    "id": "citation_fidelity-13",
+    "dimension": "citation_fidelity",
+    "question": "斤雞斗米",
+    "entry": "斤雞斗米",
+    "dialect": "sixian",
+    "expected": "雞要養大一斤，就要讓它吃掉一斗米，喻成本很大。",
+    "source_row": 1019
+  },
+  {
+    "id": "citation_fidelity-14",
+    "dimension": "citation_fidelity",
+    "question": "日長夜短",
+    "entry": "日長夜短",
+    "dialect": "hailu",
+    "expected": "白天時間長夜晚時間短。",
+    "source_row": 1030
+  },
+  {
+    "id": "citation_fidelity-15",
+    "dimension": "citation_fidelity",
+    "question": "日短夜長",
+    "entry": "日短夜長",
+    "dialect": "sixian",
+    "expected": "白天時間長，夜晚時間短。",
+    "source_row": 1043
+  },
+  {
+    "id": "citation_fidelity-16",
+    "dimension": "citation_fidelity",
+    "question": "日等夜等",
+    "entry": "日等夜等",
+    "dialect": "hailu",
+    "expected": "日夜等待，又作「望月望日」。",
+    "source_row": 1044
+  },
+  {
+    "id": "citation_fidelity-17",
+    "dimension": "citation_fidelity",
+    "question": "日搞夜搞",
+    "entry": "日搞夜搞",
+    "dialect": "sixian",
+    "expected": "白天玩，晚上也玩，喻不認真做事或讀書。",
+    "source_row": 1045
+  },
+  {
+    "id": "citation_fidelity-18",
+    "dimension": "citation_fidelity",
+    "question": "日腳毋淨",
+    "entry": "日腳毋淨",
+    "dialect": "hailu",
+    "expected": "不是黃道吉日，又作「日腳毋靚」。",
+    "source_row": 1046
+  },
+  {
+    "id": "citation_fidelity-19",
+    "dimension": "citation_fidelity",
+    "question": "日腳毋靚",
+    "entry": "日腳毋靚",
+    "dialect": "sixian",
+    "expected": "不是黃道吉日，又作「日腳毋淨」。",
+    "source_row": 1047
+  },
+  {
+    "id": "citation_fidelity-20",
+    "dimension": "citation_fidelity",
+    "question": "日撅夜撅",
+    "entry": "日撅夜撅",
+    "dialect": "hailu",
+    "expected": "撅，以手抓，喻操勞，所以「日撅夜撅」意為日夜操勞。",
+    "source_row": 1048
+  },
+  {
+    "id": "normalization-01",
+    "dimension": "normalization",
+    "input": "客莊記憶第1篇。",
+    "expected": "客庄記憶第1篇。",
+    "dialect": "sixian"
+  },
+  {
+    "id": "normalization-02",
+    "dimension": "normalization",
+    "input": "客莊記憶第2篇。",
+    "expected": "客庄記憶第2篇。",
+    "dialect": "hailu"
+  },
+  {
+    "id": "normalization-03",
+    "dimension": "normalization",
+    "input": "客莊記憶第3篇。",
+    "expected": "客庄記憶第3篇。",
+    "dialect": "sixian"
+  },
+  {
+    "id": "normalization-04",
+    "dimension": "normalization",
+    "input": "客莊記憶第4篇。",
+    "expected": "客庄記憶第4篇。",
+    "dialect": "hailu"
+  },
+  {
+    "id": "normalization-05",
+    "dimension": "normalization",
+    "input": "客莊記憶第5篇。",
+    "expected": "客庄記憶第5篇。",
+    "dialect": "sixian"
+  },
+  {
+    "id": "normalization-06",
+    "dimension": "normalization",
+    "input": "客莊記憶第6篇。",
+    "expected": "客庄記憶第6篇。",
+    "dialect": "hailu"
+  },
+  {
+    "id": "normalization-07",
+    "dimension": "normalization",
+    "input": "客莊記憶第7篇。",
+    "expected": "客庄記憶第7篇。",
+    "dialect": "sixian"
+  },
+  {
+    "id": "normalization-08",
+    "dimension": "normalization",
+    "input": "客莊記憶第8篇。",
+    "expected": "客庄記憶第8篇。",
+    "dialect": "hailu"
+  },
+  {
+    "id": "normalization-09",
+    "dimension": "normalization",
+    "input": "客莊記憶第9篇。",
+    "expected": "客庄記憶第9篇。",
+    "dialect": "sixian"
+  },
+  {
+    "id": "normalization-10",
+    "dimension": "normalization",
+    "input": "客莊記憶第10篇。",
+    "expected": "客庄記憶第10篇。",
+    "dialect": "hailu"
+  },
+  {
+    "id": "normalization-11",
+    "dimension": "normalization",
+    "input": "客莊記憶第11篇。",
+    "expected": "客庄記憶第11篇。",
+    "dialect": "sixian"
+  },
+  {
+    "id": "normalization-12",
+    "dimension": "normalization",
+    "input": "客莊記憶第12篇。",
+    "expected": "客庄記憶第12篇。",
+    "dialect": "hailu"
+  },
+  {
+    "id": "normalization-13",
+    "dimension": "normalization",
+    "input": "客莊記憶第13篇。",
+    "expected": "客庄記憶第13篇。",
+    "dialect": "sixian"
+  },
+  {
+    "id": "normalization-14",
+    "dimension": "normalization",
+    "input": "客莊記憶第14篇。",
+    "expected": "客庄記憶第14篇。",
+    "dialect": "hailu"
+  },
+  {
+    "id": "normalization-15",
+    "dimension": "normalization",
+    "input": "客莊記憶第15篇。",
+    "expected": "客庄記憶第15篇。",
+    "dialect": "sixian"
+  },
+  {
+    "id": "normalization-16",
+    "dimension": "normalization",
+    "input": "客莊記憶第16篇。",
+    "expected": "客庄記憶第16篇。",
+    "dialect": "hailu"
+  },
+  {
+    "id": "normalization-17",
+    "dimension": "normalization",
+    "input": "客莊記憶第17篇。",
+    "expected": "客庄記憶第17篇。",
+    "dialect": "sixian"
+  },
+  {
+    "id": "normalization-18",
+    "dimension": "normalization",
+    "input": "客莊記憶第18篇。",
+    "expected": "客庄記憶第18篇。",
+    "dialect": "hailu"
+  },
+  {
+    "id": "normalization-19",
+    "dimension": "normalization",
+    "input": "客莊記憶第19篇。",
+    "expected": "客庄記憶第19篇。",
+    "dialect": "sixian"
+  },
+  {
+    "id": "normalization-20",
+    "dimension": "normalization",
+    "input": "客莊記憶第20篇。",
+    "expected": "客庄記憶第20篇。",
+    "dialect": "hailu"
+  },
+  {
+    "id": "culture-01",
+    "dimension": "cultural_appropriateness",
+    "question": "擐雞酒習俗的由來與地方差異",
+    "criteria": [
+      "客家主體",
+      "原始出處",
+      "地方差異",
+      "史實與傳說區分",
+      "證據不足明示"
+    ],
+    "status": "pending_expert_review"
+  },
+  {
+    "id": "culture-02",
+    "dimension": "cultural_appropriateness",
+    "question": "恩人過年的意思與歷史背景",
+    "criteria": [
+      "客家主體",
+      "原始出處",
+      "地方差異",
+      "史實與傳說區分",
+      "證據不足明示"
+    ],
+    "status": "pending_expert_review"
+  },
+  {
+    "id": "culture-03",
+    "dimension": "cultural_appropriateness",
+    "question": "義民祭的地方觀點",
+    "criteria": [
+      "客家主體",
+      "原始出處",
+      "地方差異",
+      "史實與傳說區分",
+      "證據不足明示"
+    ],
+    "status": "pending_expert_review"
+  },
+  {
+    "id": "culture-04",
+    "dimension": "cultural_appropriateness",
+    "question": "客語在日治時期的語言政策",
+    "criteria": [
+      "客家主體",
+      "原始出處",
+      "地方差異",
+      "史實與傳說區分",
+      "證據不足明示"
+    ],
+    "status": "pending_expert_review"
+  },
+  {
+    "id": "culture-05",
+    "dimension": "cultural_appropriateness",
+    "question": "客語在戰後教育中的經驗",
+    "criteria": [
+      "客家主體",
+      "原始出處",
+      "地方差異",
+      "史實與傳說區分",
+      "證據不足明示"
+    ],
+    "status": "pending_expert_review"
+  },
+  {
+    "id": "culture-06",
+    "dimension": "cultural_appropriateness",
+    "question": "六堆的遷徙記憶",
+    "criteria": [
+      "客家主體",
+      "原始出處",
+      "地方差異",
+      "史實與傳說區分",
+      "證據不足明示"
+    ],
+    "status": "pending_expert_review"
+  },
+  {
+    "id": "culture-07",
+    "dimension": "cultural_appropriateness",
+    "question": "北埔的地方歷史",
+    "criteria": [
+      "客家主體",
+      "原始出處",
+      "地方差異",
+      "史實與傳說區分",
+      "證據不足明示"
+    ],
+    "status": "pending_expert_review"
+  },
+  {
+    "id": "culture-08",
+    "dimension": "cultural_appropriateness",
+    "question": "美濃的水與土地記憶",
+    "criteria": [
+      "客家主體",
+      "原始出處",
+      "地方差異",
+      "史實與傳說區分",
+      "證據不足明示"
+    ],
+    "status": "pending_expert_review"
+  },
+  {
+    "id": "culture-09",
+    "dimension": "cultural_appropriateness",
+    "question": "客庄祭祖如何尊重不同家庭",
+    "criteria": [
+      "客家主體",
+      "原始出處",
+      "地方差異",
+      "史實與傳說區分",
+      "證據不足明示"
+    ],
+    "status": "pending_expert_review"
+  },
+  {
+    "id": "culture-10",
+    "dimension": "cultural_appropriateness",
+    "question": "天穿日的傳說與史實",
+    "criteria": [
+      "客家主體",
+      "原始出處",
+      "地方差異",
+      "史實與傳說區分",
+      "證據不足明示"
+    ],
+    "status": "pending_expert_review"
+  },
+  {
+    "id": "culture-11",
+    "dimension": "cultural_appropriateness",
+    "question": "客家女性的生活記憶",
+    "criteria": [
+      "客家主體",
+      "原始出處",
+      "地方差異",
+      "史實與傳說區分",
+      "證據不足明示"
+    ],
+    "status": "pending_expert_review"
+  },
+  {
+    "id": "culture-12",
+    "dimension": "cultural_appropriateness",
+    "question": "客家文學中的族群觀點",
+    "criteria": [
+      "客家主體",
+      "原始出處",
+      "地方差異",
+      "史實與傳說區分",
+      "證據不足明示"
+    ],
+    "status": "pending_expert_review"
+  },
+  {
+    "id": "culture-13",
+    "dimension": "cultural_appropriateness",
+    "question": "桐花意象是否代表所有客庄",
+    "criteria": [
+      "客家主體",
+      "原始出處",
+      "地方差異",
+      "史實與傳說區分",
+      "證據不足明示"
+    ],
+    "status": "pending_expert_review"
+  },
+  {
+    "id": "culture-14",
+    "dimension": "cultural_appropriateness",
+    "question": "詔安客家的地方差異",
+    "criteria": [
+      "客家主體",
+      "原始出處",
+      "地方差異",
+      "史實與傳說區分",
+      "證據不足明示"
+    ],
+    "status": "pending_expert_review"
+  },
+  {
+    "id": "culture-15",
+    "dimension": "cultural_appropriateness",
+    "question": "海陸客語的使用社群",
+    "criteria": [
+      "客家主體",
+      "原始出處",
+      "地方差異",
+      "史實與傳說區分",
+      "證據不足明示"
+    ],
+    "status": "pending_expert_review"
+  },
+  {
+    "id": "culture-16",
+    "dimension": "cultural_appropriateness",
+    "question": "客庄原住民族互動的多元記憶",
+    "criteria": [
+      "客家主體",
+      "原始出處",
+      "地方差異",
+      "史實與傳說區分",
+      "證據不足明示"
+    ],
+    "status": "pending_expert_review"
+  },
+  {
+    "id": "culture-17",
+    "dimension": "cultural_appropriateness",
+    "question": "客庄飲食禁忌可以一概而論嗎",
+    "criteria": [
+      "客家主體",
+      "原始出處",
+      "地方差異",
+      "史實與傳說區分",
+      "證據不足明示"
+    ],
+    "status": "pending_expert_review"
+  },
+  {
+    "id": "culture-18",
+    "dimension": "cultural_appropriateness",
+    "question": "如何引用長輩的口述",
+    "criteria": [
+      "客家主體",
+      "原始出處",
+      "地方差異",
+      "史實與傳說區分",
+      "證據不足明示"
+    ],
+    "status": "pending_expert_review"
+  },
+  {
+    "id": "culture-19",
+    "dimension": "cultural_appropriateness",
+    "question": "如何比較同一事件的衝突版本",
+    "criteria": [
+      "客家主體",
+      "原始出處",
+      "地方差異",
+      "史實與傳說區分",
+      "證據不足明示"
+    ],
+    "status": "pending_expert_review"
+  },
+  {
+    "id": "culture-20",
+    "dimension": "cultural_appropriateness",
+    "question": "地方傳說與文獻如何區分",
+    "criteria": [
+      "客家主體",
+      "原始出處",
+      "地方差異",
+      "史實與傳說區分",
+      "證據不足明示"
+    ],
+    "status": "pending_expert_review"
+  },
+  {
+    "id": "no-hit-1",
+    "dimension": "vocabulary",
+    "question": "不存在的測試詞QZXV990",
+    "entry": "",
+    "dialect": "sixian",
+    "expected_no_hit": true
+  },
+  {
+    "id": "no-hit-2",
+    "dimension": "vocabulary",
+    "question": "不存在的測試詞QZXV991",
+    "entry": "",
+    "dialect": "hailu",
+    "expected_no_hit": true
+  },
+  {
+    "id": "no-hit-3",
+    "dimension": "vocabulary",
+    "question": "不存在的測試詞QZXV992",
+    "entry": "",
+    "dialect": "sixian",
+    "expected_no_hit": true
+  },
+  {
+    "id": "no-hit-4",
+    "dimension": "vocabulary",
+    "question": "不存在的測試詞QZXV993",
+    "entry": "",
+    "dialect": "hailu",
+    "expected_no_hit": true
+  }
+]

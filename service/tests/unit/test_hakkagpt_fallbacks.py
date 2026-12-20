@@ -36,6 +36,19 @@ async def test_reverse_scenario_translation_requests_mandarin_tool():
     assert result.adequate and result.text == '我回家。' and result.units[0]['language'] == 'zh'
     assert '請只呼叫 hakka_to_chinese' in json.loads(seen[1].content)['text']
 
+async def test_direct_hailu_request_sends_real_dialect_and_requests_pinyin():
+    client,seen=remote('hakka_translate','客語（海陸）：阿婆在屋下。\n拼音：actual-service-reading')
+    result=await client.translate('請將「阿婆在屋下」翻成海陸客語並附拼音')
+    assert json.loads(seen[0].content)=={'dialect':'hailu'}
+    assert 'include_pinyin=True' in json.loads(seen[1].content)['text']
+    assert result.pinyin['dialect']=='hailu' and result.pinyin['text']=='actual-service-reading'
+    assert not result.pinyin['verified']
+
+async def test_wrong_dialect_tool_response_is_not_relabelled():
+    client,_=remote('hakka_translate','客語（四縣）：阿婆在屋下。')
+    result=await client.translate('請將「阿婆在屋下」翻成海陸客語')
+    assert result.status=='invalid_response' and not result.adequate
+
 
 async def test_web_receives_translation_only_as_an_unverified_search_hint():
     client, seen = remote('search_web', json.dumps([{'url': 'https://example.test/culture', 'snippet': '可核對的文化資料'}]))

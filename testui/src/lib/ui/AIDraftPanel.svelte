@@ -1,5 +1,10 @@
 <script lang="ts">
- import { onDestroy } from 'svelte';
+ import { onDestroy, getContext } from 'svelte';
+ import AnswerDetails from './AnswerDetails.svelte';
+ import DraftSentenceReview from './DraftSentenceReview.svelte';
+ import type { Evidence } from '$lib/evidence';
+ import { NO_INTERACTIONS, type Interactions } from '$lib/interactions';
+ const interactions = getContext<Interactions>('hakka-interactions') ?? NO_INTERACTIONS;
  import SpeechText from './SpeechText.svelte';
  let { draft, role, userId, onApply }: { draft: string; role: string; userId: string; onApply: (text: string, mode: 'append' | 'replace') => void } = $props();
  let topic = $state(''); let keywords = $state('');
@@ -9,6 +14,8 @@
  let audience = $state(''); let tone = $state('自然親切');
  let generatedSettings = $state({ genre: 'prose' as 'prose' | 'story' | 'poetry', audience: '', tone: '自然親切' });
  let preview = $state(''); let generatedDialect = $state('sixian');
+ let includePinyin = $state(false); let evidence = $state<Evidence>({});
+ let generatedText = $state('');
  let original = $state(''); let applied = $state(false);
  let terms = $state<{word: string; meaning: string}[]>([]); let warnings = $state<string[]>([]);
  let busy = $state(false); let error = $state(''); let copied = $state('');
@@ -43,11 +50,12 @@
   const settings = { genre, audience: audience.trim(), tone: tone.trim() || '自然親切' };
   try {
    const response = await fetch('/testui/writing/generate', { method: 'POST', signal: controller.signal,
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topic: topic.trim(), keywords: keywords.trim(), dialect, length, role, ...settings }) });
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topic: topic.trim(), keywords: keywords.trim(), dialect, length, role, include_pinyin:includePinyin, ...interactions.meta(), ...settings }) });
    const body = await response.json();
    if (!response.ok) throw new Error(body.message || 'AI 客語草稿暫時無法產生。');
    if (typeof body.text !== 'string' || !body.text.trim()) throw new Error('未取得完整客語文稿，原稿未更動。');
    preview = body.text; generatedDialect = body.dialect; terms = body.terms ?? []; warnings = body.warnings ?? [];
+   evidence = body; generatedText=body.text;
    generatedSettings = settings;
   } catch (e) {
    if (!(e instanceof DOMException && e.name === 'AbortError')) error = e instanceof Error ? e.message : '文稿產生失敗，原稿未更動。';
@@ -57,7 +65,7 @@
   try { await navigator.clipboard.writeText(preview); copied = '已複製文稿'; }
   catch { copied = '請選取文稿文字後複製'; }
  }
- function apply(mode: 'append' | 'replace') { onApply(preview, mode); applied = true; }
+ function apply(mode: 'append' | 'replace') { interactions.event('draft_inserted',{mode,chars:preview.length,role}); onApply(preview, mode); applied = true; }
  onDestroy(() => controller?.abort());
 </script>
 
@@ -67,14 +75,17 @@
  <div class="writing-settings"><label for="ai-draft-genre">文體<select id="ai-draft-genre" bind:value={genre}><option value="prose">散文</option><option value="story">故事</option><option value="poetry">新詩</option></select></label><label for="ai-draft-audience">寫作對象（選填）<input id="ai-draft-audience" bind:value={audience} placeholder="例如：國小學生、客語初學者、家人" /></label><label for="ai-draft-tone">語氣<input id="ai-draft-tone" bind:value={tone} list="ai-draft-tone-options" placeholder="選擇建議或自行輸入" /><datalist id="ai-draft-tone-options"><option value="自然親切"></option><option value="溫暖感性"></option><option value="輕鬆活潑"></option><option value="沉靜抒情"></option><option value="正式莊重"></option></datalist></label></div>
  <div class="options"><label for="ai-draft-dialect">客語腔調<select id="ai-draft-dialect" bind:value={dialect}><option value="sixian">四縣</option><option value="hailu">海陸</option></select></label><label for="ai-draft-length">篇幅<select id="ai-draft-length" bind:value={length}><option value={150}>短篇 · 約 150 字</option><option value={250}>標準 · 約 250 字</option><option value={400}>長篇 · 約 400 字</option></select></label><button class="primary generate" disabled={!valid || busy} onclick={generate} data-testid="ai-draft-generate">{busy ? '正在產生客語草稿…' : '產生客語文稿'} <span aria-hidden="true">↗</span></button></div>
  <p class="hint">主題最多 150 字、關鍵字最多 500 字，會送至 HakkaGPT 與客語翻譯服務處理。篇幅為參考，完成後請確認用字與內容。</p>
+ <label class="pinyin-option"><input type="checkbox" bind:checked={includePinyin} />附拼音與華語對照（未覆核拼音會明確標示）</label>
  {#if storageError}<p class="hint">此瀏覽器無法保存表單，離開前請先複製內容。</p>{/if}
  {#if busy}<div class="progress" role="status">先查熟語典、整理內容，再產生客語文稿，請稍候。<button class="ghost" onclick={() => controller?.abort()}>取消產生</button></div>{/if}
  {#if error}<p class="error" role="alert">{error}</p>{/if}
  {#if preview}
   <div class="preview-heading"><h4>客語文稿預覽</h4><span>{genreLabels[generatedSettings.genre]} · {generatedDialect === 'hailu' ? '海陸' : '四縣'} · {Array.from(preview).length} 字 · 可直接修改</span></div>
   <p class="hint">寫作對象：{generatedSettings.audience || '一般讀者'} · 語氣：{generatedSettings.tone}</p>
+  {#key generatedText}<DraftSentenceReview text={generatedText} citations={evidence.citations} onChange={value=>preview=value} />{/key}
   <label class="sr-only" for="ai-draft-preview">AI 客語文稿預覽</label><textarea id="ai-draft-preview" bind:value={preview} rows="7" data-testid="ai-draft-preview"></textarea>
   <SpeechText text={preview} speak={true} dialect={generatedDialect} showText={false} hideSources={false} />
+  <AnswerDetails data={evidence} text={preview} messageId="ai-draft-preview" />
   {#each warnings as warning}<p class="warning">{warning}</p>{/each}
   {#if terms.length}<div class="terms">{#each terms.filter(term => preview.includes(term.word)) as term}<p>客語詞彙：<strong>{term.word}</strong><br /><span>解釋：{term.meaning}</span></p>{/each}</div>{/if}
   {#if draftChanged}<p class="hint">你已更新原稿；可將文稿加在末尾，或重新產生後再取代。</p>{/if}

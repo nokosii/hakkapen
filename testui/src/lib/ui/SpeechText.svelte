@@ -2,9 +2,13 @@
  import { onDestroy, getContext, untrack } from 'svelte';
  const addToDraft = getContext<((word: string) => void) | undefined>('add-to-writing-draft');
  import Icon from './Icon.svelte';
+ import AnnotatedText from './AnnotatedText.svelte';
+ import type { Citation } from '$lib/evidence';
  import { answerText } from './answer-text';
  import { downloadableAudio } from '$lib/audio-download';
- let { text, speak = false, dialect = 'sixian', hideSources = true, showText = true }: { text: string; speak?: boolean; dialect?: string; hideSources?: boolean; showText?: boolean } = $props();
+ import { NO_INTERACTIONS, type Interactions } from '$lib/interactions';
+ const interactions = getContext<Interactions>('hakka-interactions') ?? NO_INTERACTIONS;
+ let { text, speak = false, dialect = 'sixian', hideSources = true, showText = true, citations = [] }: { text: string; speak?: boolean; dialect?: string; hideSources?: boolean; showText?: boolean; citations?:Citation[] } = $props();
  const clean = $derived(hideSources ? answerText(text) : text.replace(/\*/g, ''));
  const vocabulary = $derived(/^客語詞彙[：:]\s*(.+)$/s.exec(clean));
  const spoken = $derived(vocabulary ? vocabulary[1].trim() : clean);
@@ -19,6 +23,7 @@
  let audio: HTMLAudioElement | null = null;
  let url = '';
  let generation = 0;
+ let playedGeneration = -1;
  function stop() {
   generation++; controller?.abort(); controller = null;
   audio?.pause(); audio = null;
@@ -44,7 +49,7 @@
    player.onended = () => { cleanup(); resolve(); };
    player.onerror = () => { cleanup(); reject(new Error('無法播放語音，請重試。')); };
    signal.addEventListener('abort', aborted, { once: true });
-   player.play().catch(error => { cleanup(); reject(error); });
+   player.play().then(() => { if (!signal.aborted && playedGeneration !== generation) { playedGeneration = generation; interactions.event('tts_played',{dialect:selected,chars:Array.from(spoken).length}); } }).catch(error => { cleanup(); reject(error); });
   });
  }
  async function play() {
@@ -95,9 +100,10 @@
 </script>
 
 <div class="passage">
- {#if showText}<p class="text">{#if vocabulary}客語詞彙：<strong>{vocabulary[1]}</strong>{:else}{clean}{/if}</p>{/if}
+ {#if showText}{#if vocabulary && !citations.length}<p class="text">客語詞彙：<strong>{vocabulary[1]}</strong></p>{:else}<AnnotatedText text={clean} {citations} />{/if}{/if}
  {#if speak && clean.trim()}
   <div class="reading">
+   <small>合成語音</small>
    <button type="button" class="ghost" onclick={play} aria-label={busy || playing ? '停止朗讀' : '以客語朗讀此段'}><Icon name={busy || playing ? 'stop' : 'volume'} size={18} />{busy ? '準備中・停止' : playing ? '停止朗讀' : '客語朗讀'}</button>
    <select aria-label="朗讀腔調" bind:value={selected} disabled={busy || playing}><option value="sixian">四縣</option><option value="hailu">海陸</option></select>
    <button type="button" class="ghost" onclick={download} disabled={!clip} aria-label="下載此段客語音檔" title={clip ? '下載已產生的音檔' : '先按客語朗讀，完整音檔產生後即可下載'}><Icon name="download" size={18} />下載音檔</button>

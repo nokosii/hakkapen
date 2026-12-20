@@ -5,6 +5,8 @@
 	import Icon from './Icon.svelte';
 	import MessageBody from './MessageBody.svelte';
 	import SpeechText from './SpeechText.svelte';
+ import AnswerDetails from './AnswerDetails.svelte';
+ import type { Evidence } from '$lib/evidence';
 
 	let {
 		history,
@@ -86,7 +88,8 @@
 			{#if visible(message)}
 				<article class="msg {message.role === 'user' ? 'user' : 'assistant'}" data-testid="history-message" data-role={message.role}>
 					<div class="bubble">
-						<MessageBody speak={message.role === 'assistant'} content={message.content} units={Array.isArray(message.units) ? (message.units as ReplyUnit[]) : null} />
+						<MessageBody speak={message.role === 'assistant'} citations={(message as unknown as Evidence).citations} content={message.content} units={Array.isArray(message.units) ? (message.units as ReplyUnit[]) : null} />
+      {#if message.role === 'assistant'}<AnswerDetails data={message as unknown as Evidence} messageId={message.id} text={textOf(message)} />{/if}
 					</div>
 					<div class="meta">
 						<span>{shortTime(message.created_at)}</span>

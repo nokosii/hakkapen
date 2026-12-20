@@ -4,12 +4,13 @@
 	import { MANDARIN_UNIT } from './copy';
 	import SpeechText from './SpeechText.svelte';
  import { answerText } from './answer-text';
+ import type { Citation } from '$lib/evidence';
 
 	/**
 	 * Stored content: a string or blocks. Hints are notes for the model and are not shown. `units`: a Hakka voice
 	 * turn's reply units (their texts begin its text blocks); a unit left in Mandarin shows its label.
 	 */
-	let { content, units = null, speak = false }: { content: ContentBlock[] | string; units?: ReplyUnit[] | null; speak?: boolean } = $props();
+	let { content, units = null, speak = false, citations = [] }: { content: ContentBlock[] | string; units?: ReplyUnit[] | null; speak?: boolean; citations?:Citation[] } = $props();
 	/** Split each text block into the units it starts with and the rest. */
 	function split(text: string, from: number): { parts: { text: string; unit?: ReplyUnit }[]; used: number } {
 		const parts: { text: string; unit?: ReplyUnit }[] = [];
@@ -41,10 +42,10 @@
 		<div data-testid="unit-text">
 			{#each pieces[index] as part, n (n)}
 				{#if part.unit?.label}<Badge of={MANDARIN_UNIT(part.unit.label)} />{/if}
-    <SpeechText text={part.text} hideSources={speak} speak={speak && part.unit?.language === 'hak' && !part.unit?.label} dialect={part.unit?.dialect} />
+    <SpeechText text={part.text} {citations} hideSources={speak} speak={speak && part.unit?.language === 'hak' && !part.unit?.label} dialect={part.unit?.dialect} />
 			{/each}
 		</div>
 	{:else if block.type === 'text'}
-  {#each (speak ? answerText(str(block.text)) : str(block.text)).split(/\n\s*\n/) as paragraph, n (n)}<SpeechText text={paragraph} hideSources={speak} />{/each}
+  {#each (speak ? answerText(str(block.text)) : str(block.text)).split(/\n\s*\n/) as paragraph, n (n)}<SpeechText text={paragraph} {citations} hideSources={speak} />{/each}
 	{/if}
 {/each}

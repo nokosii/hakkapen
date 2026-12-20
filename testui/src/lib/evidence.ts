@@ -1,0 +1,5 @@
+export type Pinyin = { system: string; dialect: string; text: string; verified: boolean; requested?: boolean };
+export type Citation = { source_id: string; entry_id?: string; source_name: string; entry: string; display_entry?: string; attribution?: string; gloss: string; dialect: string; region: string; source_level: string; license_status: string; review_status: string; source_type: string; source_row?: number; version?: number; url?: string; pinyin: Pinyin };
+export type Candidate = Citation & { id: string; word: string; meaning: string; context: string; difference: string; rank_reason: string; relevance_score?: number };
+export type Evidence = { citations?: Citation[]; grounding_status?: string; grounding_message?: string; pinyin?: Pinyin; candidates?: Candidate[]; prompt_version?: string; alignment?: {id:string;han:string;pinyin:string;zh:string;verified:boolean}[] };
+export type Diff = { similarity: number; substantive_change: boolean; message: string; sentences: {id:string;before:string;after:string;changed:boolean;operations:{type:string;text:string}[];reasons:string[]}[] };

@@ -9,7 +9,7 @@ const FORWARDED_REQUEST = ['authorization', 'content-type', 'accept'];
 const FORWARDED_RESPONSE = ['content-type', 'cache-control', 'x-request-id', 'x-accel-buffering'];
 export const PROXIED_PREFIX = '/api/v2/assistant/';
 
-export async function proxyToGateway(request: Request, gatewayUrl: string, send: typeof fetch = fetch): Promise<Response> {
+export async function proxyToGateway(request: Request, gatewayUrl: string, send: typeof fetch = fetch, owner?: string): Promise<Response> {
 	const url = new URL(request.url);
 	const headers = new Headers();
 	for (const name of FORWARDED_REQUEST) {
@@ -17,6 +17,7 @@ export async function proxyToGateway(request: Request, gatewayUrl: string, send:
 		if (value) headers.set(name, value);
 	}
 	const hasBody = !['GET', 'HEAD'].includes(request.method);
+	if (owner) headers.set('X-Hakka-Owner', owner);
 	let upstream: Response;
 	try {
 		upstream = await send(gatewayUrl.replace(/\/$/, '') + url.pathname + url.search, {

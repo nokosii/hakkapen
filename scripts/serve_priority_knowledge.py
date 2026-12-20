@@ -16,6 +16,8 @@ from hakka_service.draft_generation import HakkaDraftGenerator
 from hakka_service.gemini import GeminiComposer
 from hakka_service.storage_health import data_volume_mounted
 from hakka_service.knowledge_evidence import KnowledgeEvidenceJudge
+from hakka_service.research_store import ResearchStore
+from hakka_service.sovereignty_api import sovereignty_router
 from pydantic import BaseModel, Field
 from typing import Literal
 from fastapi import HTTPException, Request
@@ -24,6 +26,8 @@ from fastapi import HTTPException, Request
 class WritingRequest(BaseModel):
     draft: str = Field(min_length=1, max_length=8000)
     role: Literal['student', 'teacher', 'writer', 'researcher'] = 'student'
+    research_consent: bool = False
+    session_id: str = Field(default='',max_length=128)
 
 
 class DraftRequest(BaseModel):
@@ -35,32 +39,47 @@ class DraftRequest(BaseModel):
     genre: Literal['prose', 'story', 'poetry'] = 'prose'
     audience: str = Field(default='', max_length=120)
     tone: str = Field(default='自然親切', max_length=80)
+    include_pinyin: bool = False
+    research_consent: bool = False
+    session_id: str = Field(default='',max_length=128)
 
 
 def create_app(path, *, translate=None, search=None, compose=None, translate_passage=None, local_api_key='local-prototype', assess_knowledge=None, search_with_context=None):
-    knowledge = PriorityKnowledge(path)
+    store = ResearchStore(Path(path).parent / 'sovereignty.sqlite3')
+    knowledge = PriorityKnowledge(path, governance=store)
     app = FastAPI(title='本機客語優先知識庫', docs_url=None, redoc_url=None)
     polisher = WritingPolisher(knowledge, compose)
-    generator = HakkaDraftGenerator(knowledge, compose, translate_passage, audit_directory=Path(path).parent / 'ai-drafts')
+    import os
+    app.include_router(sovereignty_router(store, knowledge, local_api_key,data_volume_mounted(path)))
 
     @app.post('/writing/generate')
-    async def generate(body: DraftRequest):
+    async def generate(body: DraftRequest, request: Request):
         try:
-            return await generator.generate(body.topic, body.keywords, body.dialect, body.length, body.role,
-                                            genre=body.genre, audience=body.audience, tone=body.tone)
+            audit_directory = Path(path).parent / 'ai-drafts' if body.research_consent and os.environ.get('HAKKA_RESEARCH_MODE') == '1' and os.environ.get('HAKKA_RESEARCH_RECORD_TEXT') == '1' else None
+            generator = HakkaDraftGenerator(knowledge, compose, translate_passage, audit_directory=audit_directory)
+            result = await generator.generate(body.topic, body.keywords, body.dialect, body.length, body.role,
+                                            genre=body.genre, audience=body.audience, tone=body.tone, include_pinyin=body.include_pinyin)
+            owner = request.headers.get('x-hakka-owner','local')
+            store.event(owner,'draft_generated',{'role':body.role,'dialect':body.dialect,'genre':body.genre,'chars':len(result['text']),'draft':result['text'],'consent':body.research_consent},body.session_id)
+            for change in result.get('normalizations',[]): store.event(owner,'normalization_applied',{'scope':'draft','normalizations':[change]},body.session_id)
+            return result
         except WritingUnavailable as error:
             return JSONResponse({'error': 'generation_unavailable', 'message': str(error)}, status_code=503)
 
     @app.post('/writing/polish')
-    async def polish(body: WritingRequest):
+    async def polish(body: WritingRequest, request: Request):
         if not body.draft.strip():
             return JSONResponse({'error': 'invalid_draft', 'message': '請先寫下草稿。'}, status_code=400)
         try:
-            return await polisher.polish(body.draft, body.role)
+            result = await polisher.polish(body.draft, body.role)
+            owner = request.headers.get('x-hakka-owner','local')
+            store.event(owner,'polish_previewed',{'role':body.role,'change_count':sum(row['changed'] for row in result['diff']['sentences']),'draft':body.draft,'consent':body.research_consent},body.session_id)
+            for change in result.get('normalizations',[]): store.event(owner,'normalization_applied',{'scope':'polish','normalizations':[change]},body.session_id)
+            return result
         except WritingUnavailable as error:
             return JSONResponse({'error': 'polish_unavailable', 'message': str(error)}, status_code=503)
     app.include_router(local_chat_router(LocalPipeline(knowledge, translate=translate, search=search, assess_knowledge=assess_knowledge, search_with_context=search_with_context),
-                                        Path(path).parent / 'local-chat.sqlite3', api_key=local_api_key))
+                                        Path(path).parent / 'local-chat.sqlite3', api_key=local_api_key, research=store))
 
     @app.exception_handler(HTTPException)
     async def local_error(request: Request, error: HTTPException):

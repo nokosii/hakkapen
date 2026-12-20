@@ -1,0 +1,13 @@
+# Evidence contracts, optional candidate selection and governed corrections
+
+The user explicitly adopted the attached P0/P1/P2 roadmap and chose “顯示來源卡片與候選選擇”, superseding ADR-0026's no-selection / hidden-source presentation. Selection is optional and does not block an answer. Correctness ratings remain absent. Voice input and realtime calls remain disabled at the user's request; existing TTS and audio download remain available.
+
+Retrieval stays local-first and ordered: knowledge → translation → web. Only records whose actual headword (or an explicitly listed variant) occurs in the output become knowledge citations. Original headwords remain in citations when normalized display spelling differs. Unused retrieval does not confer grounding. Context/history questions still require semantic sufficiency and cannot use partial lexical overlap as a substitute for an answer.
+
+Source hierarchy is descriptive, not an authorization grant. Current seed contains the original 7,665-entry 徐兆泉熟語典 only. Supplemental L2/L3/L4 material is admitted through an explicit review with permission metadata. Pending and withdrawn entries are excluded; conflicting reviewed versions remain parallel. Edits append versions and decisions, preserving the original seed. Withdrawal affects future retrieval; historical conversations are records of what was answered and are not silently rewritten.
+
+Pinyin retains its actual source system. Dictionary `verified` means faithful to original supplied data, not expert approval of pronunciation or conversion to MOE notation. External translation readings remain unverified. Requested pinyin invokes the actual translation option; unavailable readings remain explicitly missing. Unknown dialect services are gated rather than relabeled as Sixian.
+
+The public Node BFF derives the owner from its HttpOnly browser identity, not URL user parameters. Research export and governance writes require distinct server-configured tokens, never the HakkaGPT provider key. Private API binds loopback. Tokens supplied by administrators are kept only in page memory. Anonymous events omit drafts/queries unless both research settings and per-interaction consent permit text recording. Chat persistence is separate from research logging. Runtime event/revision/report databases and raw audits are excluded from Git and Docker contexts.
+
+Automatic evaluation checks source/contract regressions; expert cultural review remains explicitly pending. New dialect corpora, real ASR/alignment scoring, elder voice permissions, historical source curation and establishment of a review group require actual external work. The interface records this readiness boundary and does not simulate these capabilities.

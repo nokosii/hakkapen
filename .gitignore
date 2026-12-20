@@ -243,5 +243,6 @@ testui/data/
 **/.env.*
 !**/.env.example
 **/local-chat.sqlite3*
+**/sovereignty.sqlite3*
 **/*_gohakka_raw_translations.json
 **/minted-users.json

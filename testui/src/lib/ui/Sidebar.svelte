@@ -29,6 +29,7 @@
 	<button class="primary new" onclick={onCreate} data-testid="new-session"><Icon name="plus" />開啟查詢對話</button>
 
  <a class="account" href="/knowledge"><Icon name="info" />客語熟語典查詢</a>
+ <a class="account" href="/research"><Icon name="shield" />資料與社群共治</a>
  <div class="section-label">最近的對話</div>
 	<nav aria-label="對話列表" class="list" data-testid="session-list">
 		{#if !loaded}
