@@ -15,6 +15,16 @@ from .knowledge_evidence import KnowledgeEvidenceJudge
 class UnexpectedProfileTool(Exception):pass
 
 
+def connection_failure(error):
+    """Expose actionable status, never upstream bodies, headers, queries or keys."""
+    result={'backend':'remote_ragflow','error':type(error).__name__}
+    if isinstance(error,httpx.HTTPStatusError):
+        result.update(http_status=error.response.status_code,upstream_host=error.request.url.host,
+                      upstream_service='ragflow' if error.request.url.path.startswith('/api/v1/') else 'hakkagpt_profile',
+                      response_format='json' if 'json' in error.response.headers.get('content-type','') else 'non_json')
+    return result
+
+
 def remote_chunk(raw,collection,document):
     content=raw.get('content','')
     if not isinstance(content,str) or not content.strip() or '\ufffd' in content:return None
@@ -130,4 +140,4 @@ class RemoteKnowledge:
             return Answer(text,bound,True,'matched',evidence=evidence)
         except UnexpectedProfileTool:return Answer('',status='order_violation',evidence={'backend':'remote_ragflow'})
         except (httpx.HTTPError,RagflowError,ValueError,TypeError,KeyError,AttributeError) as error:
-            return Answer('',status='unavailable',evidence={'backend':'remote_ragflow','error':type(error).__name__})
+            return Answer('',status='unavailable',evidence=connection_failure(error))

@@ -9,7 +9,7 @@ import pytest
 
 from hakka_service.local_pipeline import Answer,LocalPipeline,finalize_answer
 from hakka_service.remote_ragflow import RemoteRagflow,RagflowError,check_document
-from hakka_service.remote_knowledge import RemoteKnowledge,remote_chunk
+from hakka_service.remote_knowledge import RemoteKnowledge,remote_chunk,connection_failure
 from hakka_service.remote_profile import HakkaProfileClient,profile_prompt
 from hakka_service.research_store import ResearchStore
 
@@ -45,6 +45,15 @@ class Gateway:
 
 
 async def stage(*_):pass
+
+
+async def test_http_failure_retains_safe_status_and_service_without_secrets():
+    config=manifest()
+    client=RemoteRagflow('https://rag.test','private-token',transport=httpx.MockTransport(lambda request:httpx.Response(401,json={'message':'private-token'})))
+    result=await RemoteKnowledge(client,config,Gateway()).answer('火上加油',True)
+    assert result.status=='unavailable'
+    assert result.evidence=={'backend':'remote_ragflow','error':'HTTPStatusError','http_status':401,'upstream_host':'rag.test','upstream_service':'ragflow','response_format':'json'}
+    assert 'private-token' not in json.dumps(result.evidence)
 
 
 def test_file_checks_detect_truncation_empty_invalid_csv_and_json():
