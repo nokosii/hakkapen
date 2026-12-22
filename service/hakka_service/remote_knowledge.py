@@ -22,6 +22,11 @@ def connection_failure(error):
         result.update(http_status=error.response.status_code,upstream_host=error.request.url.host,
                       upstream_service='ragflow' if error.request.url.path.startswith('/api/v1/') else 'hakkagpt_profile',
                       response_format='json' if 'json' in error.response.headers.get('content-type','') else 'non_json')
+        headers=error.response.headers
+        if headers.get('cf-ray') or 'cloudflare' in headers.get('server','').lower():
+            result['edge_provider']='cloudflare'
+            if re.fullmatch(r'[a-zA-Z0-9-]{1,64}',headers.get('cf-ray','')):result['edge_request_id']=headers['cf-ray']
+            if headers.get('cf-mitigated')=='challenge':result['edge_action']='challenge'
     return result
 
 

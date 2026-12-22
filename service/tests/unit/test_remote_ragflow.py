@@ -56,6 +56,14 @@ async def test_http_failure_retains_safe_status_and_service_without_secrets():
     assert 'private-token' not in json.dumps(result.evidence)
 
 
+def test_edge_block_diagnostics_exclude_body_cookies_and_authorization():
+    request=httpx.Request('GET','https://rag.test/api/v1/datasets?token=private-token',headers={'Authorization':'Bearer private-token'})
+    response=httpx.Response(403,request=request,headers={'server':'cloudflare','cf-ray':'abc123-PDX','cf-mitigated':'challenge','set-cookie':'private-cookie'},text='private-token private-cookie')
+    evidence=connection_failure(httpx.HTTPStatusError('private-token',request=request,response=response))
+    assert evidence['edge_provider']=='cloudflare' and evidence['edge_action']=='challenge' and evidence['edge_request_id']=='abc123-PDX'
+    assert 'private-' not in json.dumps(evidence)
+
+
 def test_file_checks_detect_truncation_empty_invalid_csv_and_json():
     assert check_document(b'','empty.md')['integrity']=='failed'
     assert check_document(b'hello','file.md',6)['reason']=='size_mismatch'
