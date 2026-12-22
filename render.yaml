@@ -29,6 +29,12 @@ services:
         value: https://gi.ouob.net
       - key: GOHAKKA_TRANSLATE_TOKEN
         sync: false
+      - key: HAKKA_KNOWLEDGE_MODE
+        value: remote
+      - key: RAGFLOW_API_URL
+        value: https://ragflow.ouob.net
+      - key: RAGFLOW_API_KEY
+        sync: false
       - key: HAKKA_LOCAL_API_KEY
         generateValue: true
       - key: HAKKA_DATA_DIR

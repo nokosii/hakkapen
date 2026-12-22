@@ -127,9 +127,11 @@ class PriorityKnowledge:
         return output[:20]
 
     def get_entry(self, identifier):
+        remote=getattr(self,'remote_knowledge',None)
         if self.governance:
             latest = self.governance.latest(identifier)
             if latest: return {**latest, 'entry_id':identifier}
+        if remote and identifier in remote.cache:return remote.cache[identifier]
         if not self.available: return None
         with closing(sqlite3.connect(self.path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
             db.row_factory = sqlite3.Row

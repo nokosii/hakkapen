@@ -19,6 +19,9 @@ from hakka_service.knowledge_evidence import KnowledgeEvidenceJudge
 from hakka_service.research_store import ResearchStore
 from hakka_service.sovereignty_api import sovereignty_router
 from hakka_service.infra_translation import InfraTranslation
+from hakka_service.remote_ragflow import RemoteRagflow
+from hakka_service.remote_knowledge import RemoteKnowledge
+import json
 from pydantic import BaseModel, Field
 from typing import Literal
 from fastapi import HTTPException, Request
@@ -45,11 +48,13 @@ class DraftRequest(BaseModel):
     session_id: str = Field(default='',max_length=128)
 
 
-def create_app(path, *, translate=None, search=None, compose=None, translate_passage=None, local_api_key='local-prototype', assess_knowledge=None, search_with_context=None, translation_candidates_enabled=False):
+def create_app(path, *, translate=None, search=None, compose=None, translate_passage=None, local_api_key='local-prototype', assess_knowledge=None, search_with_context=None, translation_candidates_enabled=False, remote_knowledge=None):
     store = ResearchStore(Path(path).parent / 'sovereignty.sqlite3')
     knowledge = PriorityKnowledge(path, governance=store)
+    if remote_knowledge:remote_knowledge.governance=store
+    knowledge.remote_knowledge=remote_knowledge
     app = FastAPI(title='本機客語優先知識庫', docs_url=None, redoc_url=None)
-    polisher = WritingPolisher(knowledge, compose)
+    polisher = WritingPolisher(remote_knowledge or knowledge, compose)
     import os
     app.include_router(sovereignty_router(store, knowledge, local_api_key,data_volume_mounted(path)))
 
@@ -57,7 +62,7 @@ def create_app(path, *, translate=None, search=None, compose=None, translate_pas
     async def generate(body: DraftRequest, request: Request):
         try:
             audit_directory = Path(path).parent / 'ai-drafts' if body.research_consent and os.environ.get('HAKKA_RESEARCH_MODE') == '1' and os.environ.get('HAKKA_RESEARCH_RECORD_TEXT') == '1' else None
-            generator = HakkaDraftGenerator(knowledge, compose, translate_passage, audit_directory=audit_directory)
+            generator = HakkaDraftGenerator(remote_knowledge or knowledge, compose, translate_passage, audit_directory=audit_directory)
             result = await generator.generate(body.topic, body.keywords, body.dialect, body.length, body.role,
                                             genre=body.genre, audience=body.audience, tone=body.tone, include_pinyin=body.include_pinyin)
             owner = request.headers.get('x-hakka-owner','local')
@@ -79,7 +84,7 @@ def create_app(path, *, translate=None, search=None, compose=None, translate_pas
             return result
         except WritingUnavailable as error:
             return JSONResponse({'error': 'polish_unavailable', 'message': str(error)}, status_code=503)
-    app.include_router(local_chat_router(LocalPipeline(knowledge, translate=translate, search=search, assess_knowledge=assess_knowledge, search_with_context=search_with_context),
+    app.include_router(local_chat_router(LocalPipeline(knowledge, translate=translate, search=search, assess_knowledge=assess_knowledge, search_with_context=search_with_context,remote_knowledge=remote_knowledge),
                                         Path(path).parent / 'local-chat.sqlite3', api_key=local_api_key, research=store))
 
     @app.exception_handler(HTTPException)
@@ -90,10 +95,17 @@ def create_app(path, *, translate=None, search=None, compose=None, translate_pas
     @app.get('/health')
     def health():
         return {'available': knowledge.available, 'sources': knowledge.sources(), 'chat_backend':'local_ordered','translationCandidatesEnabled':translation_candidates_enabled,
+                'knowledge_backend':'remote_ragflow' if remote_knowledge else 'local_priority','remote_profile_id':remote_knowledge.manifest.get('profile_id') if remote_knowledge else None,
                 'dataVolumeMounted': data_volume_mounted(path)}
 
     @app.get('/search')
-    def search(question: str = Query(min_length=1, max_length=1000), limit: int = Query(default=10, ge=1, le=20)):
+    async def search(question: str = Query(min_length=1, max_length=1000), limit: int = Query(default=10, ge=1, le=20)):
+        if remote_knowledge:
+            try:
+                _,_,rows=await remote_knowledge.chunks(question,True)
+                target=remote_knowledge.manifest['priority_dictionary']
+                return {'question':question,'backend':'remote_ragflow','chunks':rows[:limit],'sources':[{'source_name':target['document_name'],'source_rows':next(doc['chunk_count'] for group in remote_knowledge.manifest['collections'] for doc in group['documents'] if doc['id']==target['document_id']),'chunks':len(rows),'priority':1}]}
+            except Exception:return JSONResponse({'error':'remote_knowledge_unavailable'},status_code=503)
         if not knowledge.available:
             return JSONResponse({'error': 'knowledge_unavailable'}, status_code=503)
         return {'question': question, 'backend': 'local_priority', 'chunks': knowledge.search(question, limit), 'sources': knowledge.sources()}
@@ -117,6 +129,13 @@ if __name__ == '__main__':
     remote.pronoun_reviewer = composer
     translation=InfraTranslation(os.environ.get('GOHAKKA_TRANSLATE_URL','https://gi.ouob.net'),os.environ.get('GOHAKKA_TRANSLATE_TOKEN',''),remote,pronoun_reviewer=composer)
     judge = KnowledgeEvidenceJudge(GeminiComposer(os.environ['GEMINI_API_KEY'], os.environ.get('GEMINI_MODEL', 'gemini-2.5-flash')).compose).assess if os.environ.get('GEMINI_API_KEY') else None
+    manifest_path=Path(os.environ.get('HAKKA_REMOTE_RAG_MANIFEST',Path(__file__).resolve().parents[1]/'deploy/render/ragflow/collections.json'))
+    remote_knowledge=None
+    if os.environ.get('HAKKA_KNOWLEDGE_MODE')=='remote':
+        if not os.environ.get('RAGFLOW_API_KEY') or not manifest_path.is_file():raise SystemExit('Remote RAG requires RAGFLOW_API_KEY and an audited collection manifest.')
+        manifest=json.loads(manifest_path.read_text(encoding='utf-8-sig'))
+        if not manifest.get('profile_id') or not manifest.get('priority_dictionary'):raise SystemExit('Remote RAG manifest requires a verified priority dictionary and profile.')
+        remote_knowledge=RemoteKnowledge(RemoteRagflow(os.environ.get('RAGFLOW_API_URL','https://ragflow.ouob.net'),os.environ['RAGFLOW_API_KEY']),manifest,remote)
     uvicorn.run(create_app(args.database,translate=translation.translate,search=remote.search,compose=composer,
-                          translate_passage=remote.translate_passage,local_api_key=os.environ.get('HAKKA_LOCAL_API_KEY','local-prototype'),assess_knowledge=judge,search_with_context=remote.search_with_context,translation_candidates_enabled=bool(translation.token)),
+                          translate_passage=remote.translate_passage,local_api_key=os.environ.get('HAKKA_LOCAL_API_KEY','local-prototype'),assess_knowledge=judge,search_with_context=remote.search_with_context,translation_candidates_enabled=bool(translation.token),remote_knowledge=remote_knowledge),
                 host='127.0.0.1',port=args.port,access_log=False)

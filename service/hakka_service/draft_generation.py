@@ -85,7 +85,7 @@ class HakkaDraftGenerator:
             raise WritingUnavailable('請填寫主題、關鍵字及有效的腔調與篇幅。')
         if not self.knowledge.available or self.compose is None or self.translate is None:
             raise WritingUnavailable('AI 客語草稿服務暫時無法使用，你的草稿未更動。')
-        records = await asyncio.to_thread(self.knowledge.writing_terms, topic + '。' + keywords)
+        records = await self.knowledge.async_writing_terms(topic+'。'+keywords) if hasattr(self.knowledge,'async_writing_terms') else await asyncio.to_thread(self.knowledge.writing_terms, topic + '。' + keywords)
         terms = [dict(row, headword=word.strip()) for row in records
                  for word in re.split(r'[∕／/]', row['headword']) if word.strip()]
         style = {

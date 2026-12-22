@@ -28,6 +28,7 @@ COPY scripts/serve_priority_knowledge.py /app/scripts/serve_priority_knowledge.p
 COPY deploy/render/start.py /app/deploy/render/start.py
 COPY deploy/render/seed /app/deploy/render/seed
 COPY deploy/render/hakka /app/deploy/render/hakka
+COPY deploy/render/ragflow /app/deploy/render/ragflow
 ENV PYTHONUNBUFFERED=1 NODE_ENV=production HOST=0.0.0.0 PORT=10000 HAKKA_DEPLOYMENT_MODE=render HAKKA_DATA_DIR=/var/data/hakkapen
 EXPOSE 10000
 CMD ["python", "deploy/render/start.py"]

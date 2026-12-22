@@ -62,14 +62,17 @@ class HakkaGPTFallbacks:
     async def compose(self, prompt):
         return await self._ask(prompt, clean=False)
 
-    async def _ask(self, prompt, *, clean=True, dialect=None):
+    async def _ask(self, prompt, *, clean=True, dialect=None, profile_id=None):
         user = 'local-fallback-' + str(uuid.uuid4())
         headers = {'Authorization': 'Bearer ' + self.key, 'X-User-ID': user}
         base = self.base + '/api/v2/assistant'
         async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=15), transport=self.transport) as client:
-            response = await client.post(base + '/sessions', headers=headers, json={'dialect': dialect} if dialect else {})
+            settings={**({'dialect':dialect} if dialect else {}),**({'profile_id':profile_id} if profile_id else {})}
+            response = await client.post(base + '/sessions', headers=headers, json=settings)
             response.raise_for_status()
-            session = response.json()['session_id']
+            created=response.json()
+            session = created['session_id']
+            if profile_id and created.get('profile_id')!=profile_id:raise ValueError('remote_profile_not_applied')
             final = None; kind = ''; data = []
             async with client.stream('POST', base + '/text/stream', headers=headers,
                 json={'session_id':session,'request_id':str(uuid.uuid4()),'text':prompt}) as response:
@@ -91,6 +94,7 @@ class HakkaGPTFallbacks:
             results = [block for block in blocks if block.get('type') == 'tool_result']
             evidence = {'remote_api':self.base, 'remote_session_id':session, 'remote_user_id':user,
                         'remote_tools':calls, 'provider':'hakkagpt_api'}
+            if profile_id:evidence['profile_id']=created['profile_id']
             reply = final.get('reply') or ''
             return direct_answer(reply) if clean else reply, calls, results, evidence
 

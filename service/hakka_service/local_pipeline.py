@@ -42,12 +42,13 @@ def finalize_answer(question, answer, retrieved=0):
 
 
 class LocalPipeline:
-    def __init__(self, knowledge: PriorityKnowledge, *, translate=None, search=None, assess_knowledge=None, search_with_context=None):
+    def __init__(self, knowledge: PriorityKnowledge, *, translate=None, search=None, assess_knowledge=None, search_with_context=None, remote_knowledge=None):
         self.knowledge = knowledge
         self.translate = translate
         self.search = search
         self.assess_knowledge = assess_knowledge
         self.search_with_context = search_with_context
+        self.remote_knowledge=remote_knowledge
 
     async def answer(self, question: str, stage):
         trace = []
@@ -85,7 +86,13 @@ class LocalPipeline:
             return Answer(''.join(unit['text'] for unit in units).strip(), chunks, True, 'matched', units,
                           {'relevance_review': review} if review else {})
 
-        result = await run('mcp__ragflow__ragflow_retrieval', retrieve)
+        if self.remote_knowledge:
+            result=await run('ragflow_dictionary',lambda:self.remote_knowledge.answer(question,True))
+            if not result.adequate and result.status!='order_violation':
+                result=await run('ragflow_collections',lambda:self.remote_knowledge.answer(question,False))
+            if result.status=='order_violation':return Answer('知識查詢服務未能依指定流程完成，請稍後重試。',status='service_unavailable'),trace
+        else:
+            result = await run('mcp__ragflow__ragflow_retrieval', retrieve)
         import re
         unsupported = re.search(r'大埔|饒平|詔安|南四縣', question)
         if unsupported and (literal_translation_request(question) or pinyin_requested(question)):

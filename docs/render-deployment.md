@@ -71,3 +71,5 @@ Gemini（預設 `gemini-2.5-flash`，可用 `GEMINI_MODEL` 調整）處理創作
 來源分級、候選、潤稿差異、事件匯出與社群覆核詳見 [實作與設定](sovereignty-implementation.md)。研究全文紀錄預設關閉，管理與匯出需另設 token。P2 外部服務與授權缺口詳列於該文件。
 
 新版短句多候選翻譯須另設 `GOHAKKA_TRANSLATE_URL=https://gi.ouob.net` 與 `GOHAKKA_TRANSLATE_TOKEN`（infra JWT，與語音金鑰分開）。本機秘密不會隨 Git 推送至 Render；串接規則及驗證見 [新版翻譯](infra-translation.md)。
+
+遠端知識庫模式、文件完整性及 embedding 檢查、專用 HakkaGPT profile 與 Render 所需設定，見 [遠端 RAGFlow](remote-ragflow.md)。啟用遠端模式前，需在 Render 設定 `RAGFLOW_API_KEY`；本機的金鑰不會隨 Git 部署。

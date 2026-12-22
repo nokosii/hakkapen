@@ -1,0 +1,11 @@
+# Audited remote dictionary, other collections, then translation and web
+
+The user requested integration with the deployed HakkaGPT custom profile and remote RAGFlow. Remote mode now uses authenticated RAGFlow HTTP retrieval with an explicit audited document allowlist. The dedicated caller-owned profile preserves the current built-in text prompt and adds the actual collection IDs, priority dictionary document ID, source boundaries and tool-order rules. Profiles do not replace deterministic backend ordering.
+
+Order in remote mode: priority dictionary document → other audited remote documents → translation → web. The local dictionary is not silently substituted for a failed remote request. Local mode remains an explicit setting for compatibility and offline operation. Writing and polishing in remote mode also retrieve their vocabulary from the remote dictionary; they retain the existing single-translation output path.
+
+Simple exact dictionary answers use the actual remote headword, definition and original pinyin without asking a model to regenerate them. Context and cultural answers receive a separate sufficiency review and source-bound synthesis through the dedicated HakkaGPT profile. The created session must acknowledge the requested profile ID; unexpected tool calls stop the flow. Collection/document/chunk IDs are retained in citations. Document titles are not offered as vocabulary candidates. Excerpts with replacement characters are excluded.
+
+The audit downloads and checks original files read-only: size/hash, decoding and text structure, CSV columns, JSON/JSONL parsing, Excel ZIP integrity and workbook reading. It does not claim semantic/OCR perfection or expert correctness. Runtime requests recheck document readiness, availability, size and supplied update timestamp against the snapshot; changed/unready documents are excluded until audited again. No documents are uploaded, deleted or reparsed by these scripts.
+
+The existing failed 文資典藏 CSV is structurally readable but is excluded because embedding/parsing is FAIL. The previously removed 四縣腔辭典 remains excluded. Empty collections are listed for transparency but never queried. Re-running the audit/profile setup explicitly updates the checked-in metadata snapshot; original content, account password and API credentials stay outside the repositories.

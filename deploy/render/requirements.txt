@@ -5,3 +5,4 @@ uvicorn==0.53.0
 python-dotenv==1.2.3
 pydantic==2.13.5
 opencc-python-reimplemented==0.1.7
+openpyxl==3.1.5

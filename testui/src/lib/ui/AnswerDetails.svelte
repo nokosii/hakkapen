@@ -8,7 +8,7 @@
  const remember = getContext<((word:string,meaning:string)=>void) | undefined>('remember-vocabulary');
  let order = $state('source'); let selected = $state(''); let rejected = $state<string[]>([]); let table = $state(false);
  let reportOpen = $state(false); let category = $state('vocabulary'); let description = $state(''); let reportStatus = $state(''); let sending = $state(false);
- const citations = $derived((data.citations ?? []).filter(c => c.source_type !== 'knowledge' || !text || text.includes(c.display_entry || c.entry)));
+ const citations = $derived((data.citations ?? []).filter(c => c.binding === 'excerpt' || c.source_type !== 'knowledge' || !text || text.includes(c.display_entry || c.entry)));
  const candidates = $derived.by(() => {
   const rows = (data.candidates ?? []).filter(c => c.source_type === 'machine_translation' || !text || text.includes(c.word)).slice();
   if (order === 'source') rows.sort((a,b) => a.source_level.localeCompare(b.source_level));
@@ -18,6 +18,8 @@
   return rows;
  });
  const machine = $derived(candidates.length > 0 && candidates.every(row => row.source_type === 'machine_translation'));
+ const dialectNames:Record<string,string>={sixian:'四縣',hailu:'海陸',nansixian:'南四縣',dapu:'大埔',raoping:'饒平',zhaoan:'詔安'};
+ const dialectName = (code:string) => dialectNames[code] || '腔調未標示';
  const status = $derived(citations.some(c => c.source_type === 'knowledge') ? 'hit' : data.grounding_status === 'hit' ? 'partial' : data.grounding_status);
  let shown = '';
  $effect(() => {
@@ -46,7 +48,7 @@
   {#if !machine}<button class="ghost" onclick={() => table = !table} aria-expanded={table}>漢字—拼音—華語三欄對照</button>{/if}
   {#if table && !machine}<div class="table-wrap"><table><thead><tr><th>客語漢字</th><th>拼音</th><th>華語解釋</th></tr></thead><tbody>{#each candidates as row}<tr><td>{row.word}</td><td>{row.pinyin.text || '未提供'}<small>{!row.pinyin.verified ? '（未驗證）' : ''}</small></td><td>{row.meaning}</td></tr>{/each}</tbody></table></div>{/if}
  {/if}
- {#if citations.length}<details><summary>來源卡片 · {citations.length} 筆</summary><div class="sources">{#each citations as source}<article data-testid="citation-card"><header><span class="level">{source.source_level}</span><strong>{source.entry}</strong></header>{#if source.display_entry && source.display_entry !== source.entry}<p class="note">文中用字：{source.display_entry}；此卡保留原典詞目。</p>{/if}<p>{source.source_name}{source.source_row ? ` · 第 ${source.source_row} 列` : ''} · 版本 {source.version ?? 1}</p><p>{source.gloss}</p><small>{source.region} · {source.dialect === 'hailu' ? '海陸' : '四縣'}<br />{source.license_status} · {source.review_status}{#if source.attribution}<br />署名：{source.attribution}{/if}</small><details><summary>筆目定位</summary><small>{source.entry_id || source.source_id}</small></details>{#if source.url?.startsWith('https://')}<a href={source.url} target="_blank" rel="noreferrer">開啟原始來源</a>{/if}</article>{/each}</div></details>{/if}
+ {#if citations.length}<details><summary>來源卡片 · {citations.length} 筆</summary><div class="sources">{#each citations as source}<article data-testid="citation-card"><header><span class="level">{source.source_level}</span><strong>{source.entry}</strong></header>{#if source.display_entry && source.display_entry !== source.entry}<p class="note">文中用字：{source.display_entry}；此卡保留原典詞目。</p>{/if}<p>{source.source_name}{source.source_row ? ` · 第 ${source.source_row} 列` : ''} · 版本 {source.version ?? 1}</p><p>{source.gloss}</p><small>{source.region} · {dialectName(source.dialect)}<br />{source.license_status} · {source.review_status}{#if source.attribution}<br />署名：{source.attribution}{/if}</small><details><summary>筆目定位</summary><small>筆目：{source.entry_id || source.source_id}{#if source.collection_id}<br />Collection：{source.collection_name} · {source.collection_id}<br />文件：{source.document_id}<br />Chunk：{source.source_id}{/if}</small></details>{#if source.url?.startsWith('https://')}<a href={source.url} target="_blank" rel="noreferrer">開啟原始來源</a>{/if}</article>{/each}</div></details>{/if}
  {#if data.alignment?.length}<details><summary>全文漢字—拼音—華語對照</summary><div class="table-wrap"><table><thead><tr><th>客語</th><th>拼音</th><th>華語創作底稿</th></tr></thead><tbody>{#each data.alignment as row}<tr><td>{row.han}</td><td>{row.pinyin || '未提供'}<small>{!row.verified ? '（未驗證）' : ''}</small></td><td>{row.zh}</td></tr>{/each}</tbody></table></div></details>{/if}
  <button class="ghost" onclick={() => reportOpen = !reportOpen} aria-expanded={reportOpen}>回報錯誤</button>
  {#if reportOpen}<form onsubmit={event => { event.preventDefault(); void report(); }}><label>問題類型<select bind:value={category}><option value="vocabulary">詞彙</option><option value="pinyin">拼音</option><option value="culture">文化敘述</option><option value="other">其他</option></select></label><label>需要更正的內容<textarea bind:value={description} maxlength={4000} rows="3" placeholder="請描述問題；可補充資料出處，請勿填入非必要個資。"></textarea></label><button disabled={sending || !description.trim()}>送交覆核</button><a href="/research">查看我的回報進度</a></form>{/if}

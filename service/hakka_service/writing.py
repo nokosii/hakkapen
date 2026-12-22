@@ -23,7 +23,7 @@ class WritingPolisher:
         # Retrieval always completes before the model sees a manuscript.
         if not self.knowledge.available:
             raise WritingUnavailable('熟語典暫時無法載入，原稿未更動。請稍後重試。')
-        records = await asyncio.to_thread(self.knowledge.writing_terms, draft)
+        records = await self.knowledge.async_writing_terms(draft) if hasattr(self.knowledge,'async_writing_terms') else await asyncio.to_thread(self.knowledge.writing_terms, draft)
         # Some dictionary headwords explicitly list alternatives in one cell.
         # Each attested spelling is usable without inserting the slash into prose.
         terms = [dict(row, headword=word.strip()) for row in records

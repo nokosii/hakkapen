@@ -64,6 +64,12 @@ def used_entry(text, row, dialect='sixian'):
 
 
 def citation(chunk, dialect='sixian'):
+    if chunk.get('remote_excerpt') and not chunk.get('headword'):
+        return {'source_id':chunk['chunk_id'],'entry_id':chunk['entry_id'],'source_name':chunk['document_name'],
+                'entry':chunk['document_name'],'gloss':chunk['content'],'source_type':'knowledge','binding':'excerpt','entry_is_word':False,
+                'collection_id':chunk['collection_id'],'collection_name':chunk['collection_name'],'document_id':chunk['document_id'],
+                'source_level':chunk['source_level'],'dialect':chunk.get('source_dialect','unknown'),'region':chunk['region'],'license_status':chunk['license_status'],
+                'review_status':chunk['review_status'],'pinyin':empty_pinyin(dialect),'version':chunk.get('version',1)}
     if 'headword' not in chunk:
         return {'source_id': chunk.get('url', ''), 'source_name': chunk.get('title', '網路資料'),
                 'entry': chunk.get('title', '網路資料'), 'gloss': chunk.get('snippet', ''), 'dialect': dialect,
@@ -79,6 +85,8 @@ def citation(chunk, dialect='sixian'):
             'relevance_score': chunk.get('relevance_score',0), 'attribution':chunk.get('attribution',''),
             'review_status': '多元說法／覆核中' if chunk.get('status') == 'disputed' else chunk.get('review_status','原典資料，尚無社群覆核'),
             'display_entry':chunk.get('display_entry',normalize(chunk.get('headword',''),dialect)[0]),
+            'collection_id':chunk.get('collection_id'),'collection_name':chunk.get('collection_name'),'document_id':chunk.get('document_id'),
+            'binding':'excerpt' if chunk.get('citation_bound') else 'word',
             'pinyin': {'system': chunk.get('pinyin_system', '徐兆泉辭典原載調符（未轉換）'), 'dialect': dialect,
                        'text': pinyin, 'verified': bool(pinyin) and chunk.get('pinyin_verified', False), 'requested': True}}
 
@@ -86,7 +94,7 @@ def citation(chunk, dialect='sixian'):
 def contract(text, sources=(), dialect='sixian', requested=False, pinyin=None, retrieved=0):
     citations = [citation({**row,'display_entry':normalize(used_entry(text,row,dialect),dialect)[0]},dialect)
                  if row.get('headword') else citation(row,dialect)
-                 for row in sources if not row.get('headword') or used_entry(text,row,dialect)]
+                 for row in sources if row.get('citation_bound') or (not row.get('remote_excerpt') and not row.get('headword')) or used_entry(text,row,dialect)]
     bound = [row for row in citations if row['source_type'] == 'knowledge']
     base = pinyin or empty_pinyin(dialect, requested)
     if bound:
@@ -95,7 +103,7 @@ def contract(text, sources=(), dialect='sixian', requested=False, pinyin=None, r
                 'verified': len(readings) == len(bound) and all(row['pinyin']['verified'] for row in bound), 'requested': requested}
     candidates = [{**row, 'id': row.get('entry_id', row['source_id']), 'word': row.get('display_entry',row['entry']), 'meaning': row['gloss'],
                    'context': row['gloss'], 'difference': '本筆原典的說明重點：'+row['gloss'].split('。')[0]+'。請與其他候選的原典情境比較；原典未區分的語氣或腔調差異仍待查證。',
-                   'rank_reason': f"{row['source_level']}；完整詞義吻合優先，同級依原典次序"} for row in bound[:4]]
+                   'rank_reason': f"{row['source_level']}；完整詞義吻合優先，同級依原典次序"} for row in bound if row.get('entry_is_word',True)][:4]
     return {'citations': citations, 'grounding_status': 'hit' if bound else 'partial' if retrieved else 'no_hit',
             'pinyin': base, 'candidates': candidates, 'prompt_version': 'sovereignty-1',
             'grounding_message': '' if bound else '知識庫未命中，以下為模型生成，請自行查證' if not retrieved else '知識庫資料僅部分相關，生成內容仍須查證'}

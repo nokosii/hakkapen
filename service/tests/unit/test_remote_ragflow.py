@@ -1,0 +1,193 @@
+import copy
+import io
+import json
+import zipfile
+from pathlib import Path
+
+import httpx
+import pytest
+
+from hakka_service.local_pipeline import Answer,LocalPipeline,finalize_answer
+from hakka_service.remote_ragflow import RemoteRagflow,RagflowError,check_document
+from hakka_service.remote_knowledge import RemoteKnowledge,remote_chunk
+from hakka_service.remote_profile import HakkaProfileClient,profile_prompt
+from hakka_service.research_store import ResearchStore
+
+
+def manifest():
+    def doc(identifier,name):return {'id':identifier,'name':name,'ready':True,'run':'DONE','progress':1,'chunk_count':10,'status':'1','size':20,'update_time':1}
+    return {'profile_id':'profile-test','priority_dictionary':{'collection_id':'dict','document_id':'idioms'},'collections':[
+        {'id':'dict','name':'熟語典集合','documents':[doc('idioms','熟語典.csv'),doc('another','其他辭典.csv')]},
+        {'id':'culture','name':'文化文史集合','documents':[doc('history','文化.md'),{**doc('failed','失敗.md'),'ready':False,'run':'FAIL'}]}]}
+
+
+def raw(identifier='chunk',document='idioms',dataset='dict',content=None):
+    return {'id':identifier,'document_id':document,'dataset_id':dataset,'content':content or '- 客語漢字: 火缽添油\n- 華語解釋: 喻火上加油。\n- 四縣腔拼音: actual-reading','similarity':.8}
+
+
+class Client:
+    def __init__(self,config):self.config=config;self.calls=[];self.changed=None
+    async def documents(self,identifier):
+        rows=copy.deepcopy(next(group['documents'] for group in self.config['collections'] if group['id']==identifier))
+        if self.changed:
+            for row in rows:row.update(self.changed)
+        return rows
+    async def retrieve(self,question,dataset,documents):
+        self.calls.append((question,dataset,documents))
+        return [raw()] if 'idioms' in documents else [raw(document='history',dataset='culture',content='擐雞酒是新生兒賀喜的地方習俗，地方版本需要分別核對。')] if dataset=='culture' else []
+
+
+class Gateway:
+    def __init__(self):self.calls=[];self.tools=[];self.adequate=True
+    async def _ask(self,prompt,**settings):
+        self.calls.append((prompt,settings))
+        return json.dumps({'adequate':self.adequate,'text':'擐雞酒是新生兒賀喜習俗。','indices':[0]}),self.tools,[],{'remote_session_id':'real-test-session'}
+
+
+async def stage(*_):pass
+
+
+def test_file_checks_detect_truncation_empty_invalid_csv_and_json():
+    assert check_document(b'','empty.md')['integrity']=='failed'
+    assert check_document(b'hello','file.md',6)['reason']=='size_mismatch'
+    assert check_document(b'a,b\n1,2\n','file.csv')['rows']==1
+    assert check_document(b'a,b\n1,2,3\n','file.csv')['integrity']=='failed'
+    assert check_document(b'{bad}','file.json')['integrity']=='failed'
+    assert check_document(b'{"x":1}\nnot-json\n','file.jsonl')['integrity']=='failed'
+    assert check_document(b'hello','file.unknown')['integrity']=='unverified'
+
+
+def test_excel_check_parses_real_workbook_and_rejects_broken_zip():
+    from openpyxl import Workbook
+    book=Workbook();book.active.append(['詞目','釋義']);book.active.append(['熟語','詞義']);buffer=io.BytesIO();book.save(buffer)
+    good=check_document(buffer.getvalue(),'file.xlsx')
+    assert good['integrity']=='passed' and good['rows']==2
+    assert check_document(buffer.getvalue()[:-100],'file.xlsx')['integrity']=='failed'
+
+
+async def test_business_error_in_http_200_is_not_success():
+    client=RemoteRagflow('https://rag.test','token',transport=httpx.MockTransport(lambda request:httpx.Response(200,json={'code':401,'message':'unauthorized'})))
+    with pytest.raises(RagflowError):await client.datasets()
+
+
+async def test_retrieval_is_scoped_and_rejects_foreign_documents_and_collections():
+    observed=[]
+    def handler(request):
+        observed.append(json.loads(request.content));return httpx.Response(200,json={'code':0,'data':{'chunks':[raw(),raw(document='not-allowed'),raw(dataset='not-allowed')]}})
+    client=RemoteRagflow('https://rag.test','secret',transport=httpx.MockTransport(handler))
+    rows=await client.retrieve('火上加油','dict',['idioms'])
+    assert len(rows)==1 and observed[0]['dataset_ids']==['dict'] and observed[0]['document_ids']==['idioms']
+
+
+async def test_remote_dictionary_hit_never_queries_other_collections_or_local_or_fallback():
+    config=manifest();client=Client(config);remote=RemoteKnowledge(client,config,Gateway())
+    class Local:
+        available=True
+        def search(self,_):pytest.fail('Remote mode must not silently substitute local data')
+    async def forbidden(_):pytest.fail('Adequate remote dictionary stops here')
+    result,trace=await LocalPipeline(Local(),remote_knowledge=remote,translate=forbidden,search=forbidden).answer('形容火上加油的客語有哪些',stage)
+    assert len(trace)==1 and trace[0]['stage']=='ragflow_dictionary'
+    assert client.calls[0][2]==['idioms'] and len(client.calls)==1
+    assert result.citations[0]['collection_id']=='dict' and result.citations[0]['document_id']=='idioms'
+    assert result.pinyin['verified'] and result.candidates[0]['word']=='火缽添油'
+
+
+async def test_other_remote_collections_use_custom_profile_and_bound_excerpt_citations():
+    config=manifest();client=Client(config);gateway=Gateway();remote=RemoteKnowledge(client,config,gateway)
+    gateway.adequate=False
+    first=await remote.answer('擐雞酒的習俗',True)
+    assert first.status=='insufficient'
+    assert gateway.calls[0][1]['profile_id']=='profile-test'
+    gateway.calls=[]
+    gateway.adequate=True
+    second=finalize_answer('擐雞酒的習俗',await remote.answer('擐雞酒的習俗',False))
+    assert second.adequate and gateway.calls[0][1]['profile_id']=='profile-test'
+    assert second.citations[0]['binding']=='excerpt' and second.citations[0]['document_id']=='history'
+    assert not second.candidates  # document names must never become vocabulary candidates
+    assert all('failed' not in call[2] and 'idioms' not in call[2] for call in client.calls[1:])
+
+
+@pytest.mark.parametrize('changed',[{'run':'RUNNING'},{'progress':.5},{'chunk_count':0},{'status':'0'},{'size':21},{'update_time':2}])
+async def test_runtime_readiness_is_rechecked_against_audited_snapshot(changed):
+    config=manifest();client=Client(config);client.changed=changed
+    result=await RemoteKnowledge(client,config,Gateway()).answer('火上加油',True)
+    assert not result.adequate and not client.calls
+
+
+async def test_partial_vocabulary_cannot_be_used_to_translate_a_whole_new_sentence():
+    config=manifest();gateway=Gateway()
+    result=await RemoteKnowledge(Client(config),config,gateway).answer('請把「阿婆今天下午三點半去市場買菜。」翻成海陸客語',True)
+    assert result.status=='insufficient' and not gateway.calls
+
+
+async def test_dictionary_insufficient_other_insufficient_translation_then_web_order():
+    class Remote:
+        async def answer(self,question,priority):return Answer('',status='insufficient')
+    calls=[]
+    async def translate(_):calls.append('translation');return Answer('',status='unavailable')
+    async def web(_):calls.append('web');return Answer('網路回答',adequate=True,status='found')
+    result,trace=await LocalPipeline(None,remote_knowledge=Remote(),translate=translate,search=web).answer('文化問題',stage)
+    assert calls==['translation','web']
+    assert [row['stage'] for row in trace]==['ragflow_dictionary','ragflow_collections','hakka_translate','search_web']
+
+
+async def test_profile_tool_order_violation_stops_before_translation_or_web():
+    config=manifest();gateway=Gateway();gateway.tools=['search_web']
+    async def forbidden(_):pytest.fail('Do not continue after an unexpected remote tool call')
+    result,trace=await LocalPipeline(None,remote_knowledge=RemoteKnowledge(Client(config),config,gateway),translate=forbidden,search=forbidden).answer('擐雞酒歷史',stage)
+    assert result.status=='service_unavailable' and len(trace)==1
+
+
+async def test_withdrawn_remote_entry_is_not_quoted_or_used_for_writing(tmp_path):
+    config=manifest();store=ResearchStore(tmp_path/'governance.sqlite3');remote=RemoteKnowledge(Client(config),config,Gateway(),governance=store)
+    first=await remote.answer('火上加油',True);row=first.sources[0]
+    store.revise(row['entry_id'],row,'withdrawn','來源撤回')
+    assert not await remote.async_writing_terms('火上加油')
+    assert not (await remote.answer('火上加油',True)).adequate
+
+
+def test_profile_includes_real_collection_ids_priority_document_and_preserves_base_rules():
+    config=manifest();prompt=profile_prompt('既有客語規則',config)
+    assert '既有客語規則' in prompt and 'dict' in prompt and 'culture' in prompt and 'idioms' in prompt
+    assert 'failed' in prompt and 'verified_retrieval' in prompt
+
+
+def test_replacement_character_excerpt_is_not_used_as_evidence():
+    config=manifest();group=config['collections'][0];document=group['documents'][0]
+    assert remote_chunk(raw(content='原始文字中有\ufffd損失'),group,document) is None
+
+
+async def test_profile_must_be_applied_before_any_assistant_message():
+    from hakka_service.hakkagpt_fallbacks import HakkaGPTFallbacks
+    calls=[]
+    def handler(request):calls.append(request);return httpx.Response(201,json={'session_id':'test','profile_id':None})
+    client=HakkaGPTFallbacks('https://gateway.test','key',transport=httpx.MockTransport(handler))
+    with pytest.raises(ValueError,match='profile_not_applied'):await client._ask('問題',profile_id='required-profile')
+    assert len(calls)==1
+
+
+async def test_profile_creation_uses_api_key_without_end_user_header():
+    requests=[]
+    def handler(request):
+        requests.append(request)
+        assert request.headers['Authorization']=='Bearer api-key' and 'X-User-ID' not in request.headers
+        if request.method=='GET' and request.url.path.endswith('/text'):return httpx.Response(200,json={'system_prompt':'內建規則'})
+        if request.method=='GET':return httpx.Response(200,json={'items':[]})
+        body=json.loads(request.content);return httpx.Response(201,json={**body,'profile_id':'new-profile'})
+    result=await HakkaProfileClient('https://gateway.test','api-key',transport=httpx.MockTransport(handler)).ensure(manifest())
+    assert result['profile_id']=='new-profile' and requests[-1].method=='POST'
+
+
+async def test_gateway_request_attaches_profile_on_session_creation_only():
+    from hakka_service.hakkagpt_fallbacks import HakkaGPTFallbacks
+    requests=[]
+    def handler(request):
+        requests.append(request)
+        if request.url.path.endswith('/sessions'):return httpx.Response(201,json={'session_id':'test',**({'profile_id':json.loads(request.content)['profile_id']} if 'profile_id' in json.loads(request.content) else {})})
+        if request.url.path.endswith('/text/stream'):return httpx.Response(200,text='event: final\ndata: {"status":"completed","reply":"{}"}\n\n')
+        return httpx.Response(200,json={'items':[]})
+    client=HakkaGPTFallbacks('https://gateway.test','key',transport=httpx.MockTransport(handler))
+    await client._ask('資料',profile_id='profile-test')
+    assert json.loads(requests[0].content)=={'profile_id':'profile-test'}
+    requests.clear();await client._ask('翻譯',dialect='hailu')
+    assert json.loads(requests[0].content)=={'dialect':'hailu'}
