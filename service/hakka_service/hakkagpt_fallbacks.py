@@ -62,7 +62,7 @@ class HakkaGPTFallbacks:
     async def compose(self, prompt):
         return await self._ask(prompt, clean=False)
 
-    async def _ask(self, prompt, *, clean=True, dialect=None, profile_id=None):
+    async def _ask(self, prompt, *, clean=True, dialect=None, profile_id=None, record_tool_inputs=False):
         user = 'local-fallback-' + str(uuid.uuid4())
         headers = {'Authorization': 'Bearer ' + self.key, 'X-User-ID': user}
         base = self.base + '/api/v2/assistant'
@@ -95,6 +95,7 @@ class HakkaGPTFallbacks:
             evidence = {'remote_api':self.base, 'remote_session_id':session, 'remote_user_id':user,
                         'remote_tools':calls, 'provider':'hakkagpt_api'}
             if profile_id:evidence['profile_id']=created['profile_id']
+            if record_tool_inputs:evidence['tool_calls']=[{'name':block.get('name'),'input':block.get('input')} for block in blocks if block.get('type')=='tool_call']
             reply = final.get('reply') or ''
             return direct_answer(reply) if clean else reply, calls, results, evidence
 

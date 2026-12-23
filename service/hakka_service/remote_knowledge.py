@@ -10,6 +10,7 @@ from .local_pipeline import Answer
 from .remote_ragflow import RagflowError
 from .retrieval_queries import meaning_target,needs_explanatory_evidence,literal_translation_request
 from .knowledge_evidence import KnowledgeEvidenceJudge
+from .profile_ragflow import ProfileToolOrderError,RetrievalBatches
 
 
 class UnexpectedProfileTool(Exception):pass
@@ -47,8 +48,9 @@ def remote_chunk(raw,collection,document):
 
 
 class RemoteKnowledge:
-    def __init__(self,client,manifest,remote,*,governance=None):
+    def __init__(self,client,manifest,remote,*,governance=None,profile_retriever=None):
         self.client=client;self.manifest=manifest;self.remote=remote;self.governance=governance;self.cache={}
+        self.profile_retriever=profile_retriever;self.direct_failure=None
 
     def groups(self,priority):
         target=self.manifest['priority_dictionary'];result=[]
@@ -74,7 +76,26 @@ class RemoteKnowledge:
                 mapping={doc['id']:doc for doc in ready}
                 raw=await self.client.retrieve(question if raw_query else meaning_target(question),group['id'],list(mapping))
                 return [row for item in raw if (row:=remote_chunk(item,group,mapping[item.get('document_id',item.get('doc_id'))]))]
-        batches=await asyncio.gather(*[query(group,docs) for group,docs in groups])
+        async def profile_batches():
+            raw=await self.profile_retriever.batches(question if raw_query else meaning_target(question),groups,self.direct_failure)
+            values=[]
+            for batch,(group,docs) in zip(raw,groups):
+                mapping={doc['id']:doc for doc in docs}
+                accepted=[row for item in batch if item.get('document_id') in mapping and (row:=remote_chunk(item,group,mapping[item['document_id']]))]
+                for row in accepted:
+                    row['retrieval_transport']='hakkagpt_profile_mcp'
+                    row['review_status']='檔案與 embedding 依稽核快照確認；本次核對 MCP 文件版本；未經專家覆核'
+                values.append(accepted)
+            return RetrievalBatches(values,raw.details)
+        if self.profile_retriever and self.direct_failure:batches=await profile_batches()
+        else:
+            try:batches=await asyncio.gather(*[query(group,docs) for group,docs in groups])
+            except httpx.HTTPStatusError as error:
+                # The existing gateway is an independently authenticated, official
+                # RAG service, not an HTTP proxy. Never retry JSON auth failures.
+                if not self.profile_retriever or error.response.status_code!=403 or 'json' in error.response.headers.get('content-type',''):raise
+                self.direct_failure=connection_failure(error)
+                batches=await profile_batches()
         rows=[row for batch in batches for row in batch]
         for row in rows:self.cache[row['entry_id']]=row
         if self.governance:
@@ -109,7 +130,7 @@ class RemoteKnowledge:
             core=meaning_target(question)
             exact=[row for row in rows if row['headword'] and core in row['headword']+'\n'+row['meaning']]
             direct=[row for row in exact if core==row['headword'] or (len(core)>=4 and re.search(r'(?:喻|比喻|形容|相當於|即|指).*'+re.escape(core),row['meaning']))]
-            evidence={'backend':'remote_ragflow','collections':[group['id'] for group,_ in groups],'retrieved_count':len(rows),'profile_id':self.manifest.get('profile_id')}
+            evidence={'backend':'remote_ragflow','collections':[group['id'] for group,_ in groups],'retrieved_count':len(rows),'profile_id':self.manifest.get('profile_id'),**getattr(batches,'details',{'retrieval_transport':'direct_ragflow_api','live_embedding_status_available':True})}
             if literal_translation_request(question) and not any(core in row['content'] for row in rows):
                 return Answer('',status='insufficient',evidence=evidence)
             if direct and not needs_explanatory_evidence(question):
@@ -117,7 +138,7 @@ class RemoteKnowledge:
                 for row in direct[:4]:
                     units += [{'index':len(units),'language':'hak','text':'客語詞彙：'+row['headword']+'\n'},{'index':len(units)+1,'language':'zh','text':'解釋：'+row['meaning']+'\n\n'}]
                 return Answer(''.join(unit['text'] for unit in units).strip(),direct[:4],True,'matched',units,evidence)
-            if not rows:return Answer('',status='no_match',evidence=evidence)
+            if not rows:return Answer('',status='unavailable' if evidence.get('collection_errors') else 'no_match',evidence=evidence)
             selected=exact[:10] or [row for batch in batches for row in batch[:2]][:12]
             # Exclude withdrawn versions even when selecting per-collection excerpts.
             allowed={row['entry_id']:row for row in rows};selected=[allowed[row['entry_id']] for row in selected if row['entry_id'] in allowed]
@@ -143,6 +164,7 @@ class RemoteKnowledge:
             if not isinstance(text,str) or not text.strip() or not bound:raise RagflowError('empty_grounded_answer')
             for row in bound:row['citation_bound']=True
             return Answer(text,bound,True,'matched',evidence=evidence)
+        except ProfileToolOrderError as error:return Answer('',status='order_violation',evidence={'backend':'remote_ragflow','error_code':str(error)})
         except UnexpectedProfileTool:return Answer('',status='order_violation',evidence={'backend':'remote_ragflow'})
         except (httpx.HTTPError,RagflowError,ValueError,TypeError,KeyError,AttributeError) as error:
             return Answer('',status='unavailable',evidence=connection_failure(error))

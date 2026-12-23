@@ -21,6 +21,7 @@ from hakka_service.sovereignty_api import sovereignty_router
 from hakka_service.infra_translation import InfraTranslation
 from hakka_service.remote_ragflow import RemoteRagflow
 from hakka_service.remote_knowledge import RemoteKnowledge
+from hakka_service.profile_ragflow import ProfileRagflow
 import json
 from pydantic import BaseModel, Field
 from typing import Literal
@@ -135,7 +136,8 @@ if __name__ == '__main__':
         if not os.environ.get('RAGFLOW_API_KEY') or not manifest_path.is_file():raise SystemExit('Remote RAG requires RAGFLOW_API_KEY and an audited collection manifest.')
         manifest=json.loads(manifest_path.read_text(encoding='utf-8-sig'))
         if not manifest.get('profile_id') or not manifest.get('priority_dictionary'):raise SystemExit('Remote RAG manifest requires a verified priority dictionary and profile.')
-        remote_knowledge=RemoteKnowledge(RemoteRagflow(os.environ.get('RAGFLOW_API_URL','https://ragflow.ouob.net'),os.environ['RAGFLOW_API_KEY']),manifest,remote)
+        profile_retriever=ProfileRagflow(remote,manifest['profile_id']) if os.environ.get('HAKKA_RAG_PROFILE_FALLBACK','1')!='0' else None
+        remote_knowledge=RemoteKnowledge(RemoteRagflow(os.environ.get('RAGFLOW_API_URL','https://ragflow.ouob.net'),os.environ['RAGFLOW_API_KEY']),manifest,remote,profile_retriever=profile_retriever)
     uvicorn.run(create_app(args.database,translate=translation.translate,search=remote.search,compose=composer,
                           translate_passage=remote.translate_passage,local_api_key=os.environ.get('HAKKA_LOCAL_API_KEY','local-prototype'),assess_knowledge=judge,search_with_context=remote.search_with_context,translation_candidates_enabled=bool(translation.token),remote_knowledge=remote_knowledge),
                 host='127.0.0.1',port=args.port,access_log=False)

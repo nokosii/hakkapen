@@ -12,6 +12,7 @@ from hakka_service.remote_ragflow import RemoteRagflow,RagflowError,check_docume
 from hakka_service.remote_knowledge import RemoteKnowledge,remote_chunk,connection_failure
 from hakka_service.remote_profile import HakkaProfileClient,profile_prompt
 from hakka_service.research_store import ResearchStore
+from hakka_service.profile_ragflow import ProfileRagflow,ProfileToolOrderError,TOOL
 
 
 def manifest():
@@ -45,6 +46,96 @@ class Gateway:
 
 
 async def stage(*_):pass
+
+
+class ProfileGateway:
+    def __init__(self,config):self.config=config;self.calls=[];self.wrong_scope=False;self.changed_metadata={};self.other_tool=False
+    async def _ask(self,prompt,**settings):
+        self.calls.append((prompt,settings));args=json.loads(prompt.split('\n',1)[1])
+        group=next(group for group in self.config['collections'] if group['id']==args['dataset_ids'][0])
+        doc=next(doc for doc in group['documents'] if doc['id']==args['document_ids'][0])
+        row=raw(document=doc['id'],dataset=group['id'])
+        row['document_metadata']={**{key:doc.get(key) for key in ('name','size','chunk_count','update_date')},'document_id':doc['id'],'dataset_id':group['id'],**self.changed_metadata}
+        if self.wrong_scope:args['document_ids']=['forbidden-document']
+        tool='search_web' if self.other_tool else TOOL
+        return '不得採用的模型摘要',[tool],[{'name':tool,'output':json.dumps({'chunks':[row]})}],{'tool_calls':[{'name':tool,'input':json.dumps(args)}]}
+
+
+def profile_manifest():
+    config=manifest()
+    for group in config['collections']:
+        for doc in group['documents']:doc['update_date']='2026-01-02T03:04:05'
+    return config
+
+
+async def test_profile_retrieval_uses_only_persisted_tool_output_and_exact_scope():
+    config=profile_manifest();gateway=ProfileGateway(config);group=config['collections'][0]
+    rows=await ProfileRagflow(gateway,config['profile_id']).retrieve('火上加油',group,[group['documents'][0]])
+    assert len(rows)==1 and rows[0]['content'].startswith('- 客語漢字: 火缽添油')
+    assert gateway.calls[0][1]=={'clean':False,'profile_id':'profile-test','record_tool_inputs':True}
+    gateway.wrong_scope=True
+    with pytest.raises(ProfileToolOrderError):await ProfileRagflow(gateway,config['profile_id']).retrieve('火上加油',group,[group['documents'][0]])
+
+
+async def test_only_malformed_nonexistent_document_id_gets_one_copy_retry():
+    config=profile_manifest();config['collections'][0]['documents'][0]['id']='a'*32;group=config['collections'][0]
+    class CopyGateway(ProfileGateway):
+        async def _ask(self,prompt,**kwargs):
+            value=await super()._ask(prompt,**kwargs)
+            if len(self.calls)==1:
+                args=json.loads(value[3]['tool_calls'][0]['input']);args['document_ids']=['a'*31];value[3]['tool_calls'][0]['input']=json.dumps(args)
+            return value
+    gateway=CopyGateway(config)
+    assert await ProfileRagflow(gateway,config['profile_id']).retrieve('火上加油',group,[group['documents'][0]])
+    assert len(gateway.calls)==2
+
+
+async def test_unavailable_collection_does_not_discard_other_verified_remote_results():
+    config=profile_manifest()
+    class PartlyAvailable(ProfileRagflow):
+        async def retrieve(self,question,group,documents):
+            if group['id']=='dict':raise RagflowError('temporarily_unavailable')
+            return [raw(document='history',dataset='culture')]
+    groups=[(group,[doc for doc in group['documents'] if doc['ready']]) for group in config['collections']]
+    result=await PartlyAvailable(None,config['profile_id']).batches('擐雞酒',groups)
+    assert not result[0] and result[1][0]['document_id']=='history'
+    assert result.details['collection_errors']==[{'collection_id':'dict','error':'RagflowError'}]
+
+
+@pytest.mark.parametrize('changed',[{'size':999},{'chunk_count':0},{'update_date':'changed'},{'name':'replaced.csv'},{'document_id':'foreign'},{'dataset_id':'foreign'}])
+async def test_profile_metadata_must_match_audited_document_version(changed):
+    config=profile_manifest();gateway=ProfileGateway(config);gateway.changed_metadata=changed;group=config['collections'][0]
+    assert not await ProfileRagflow(gateway,config['profile_id']).retrieve('火上加油',group,[group['documents'][0]])
+
+
+async def test_html_403_uses_existing_profile_rag_and_keeps_dictionary_first():
+    config=profile_manifest();gateway=ProfileGateway(config)
+    direct=RemoteRagflow('https://rag.test','key',transport=httpx.MockTransport(lambda request:httpx.Response(403,headers={'content-type':'text/html'},text='Forbidden')))
+    remote=RemoteKnowledge(direct,config,gateway,profile_retriever=ProfileRagflow(gateway,config['profile_id']))
+    async def forbidden(_):pytest.fail('A verified remote dictionary hit must stop here')
+    answer,trace=await LocalPipeline(None,remote_knowledge=remote,translate=forbidden,search=forbidden).answer('形容火上加油的客語有哪些',stage)
+    assert len(trace)==1 and answer.adequate and answer.candidates[0]['word']=='火缽添油'
+    assert trace[0]['evidence']['retrieval_transport']=='hakkagpt_profile_mcp'
+    assert trace[0]['evidence']['live_embedding_status_available'] is False
+    assert trace[0]['evidence']['direct_connection_failure']['http_status']==403
+    assert answer.citations[0]['document_id']=='idioms'
+
+
+@pytest.mark.parametrize('status',[401,403])
+async def test_json_auth_failure_does_not_switch_to_profile_transport(status):
+    config=profile_manifest();gateway=ProfileGateway(config)
+    direct=RemoteRagflow('https://rag.test','key',transport=httpx.MockTransport(lambda request:httpx.Response(status,json={'message':'Unauthorized'})))
+    answer=await RemoteKnowledge(direct,config,gateway,profile_retriever=ProfileRagflow(gateway,config['profile_id'])).answer('火上加油',True)
+    assert answer.status=='unavailable' and not gateway.calls
+
+
+async def test_profile_transport_unexpected_tool_stops_before_later_stages():
+    config=profile_manifest();gateway=ProfileGateway(config);gateway.other_tool=True
+    direct=RemoteRagflow('https://rag.test','key',transport=httpx.MockTransport(lambda request:httpx.Response(403,text='Forbidden')))
+    remote=RemoteKnowledge(direct,config,gateway,profile_retriever=ProfileRagflow(gateway,config['profile_id']))
+    async def forbidden(_):pytest.fail('Unexpected tools must stop the request')
+    answer,trace=await LocalPipeline(None,remote_knowledge=remote,translate=forbidden,search=forbidden).answer('火上加油',stage)
+    assert answer.status=='service_unavailable' and len(trace)==1
 
 
 async def test_http_failure_retains_safe_status_and_service_without_secrets():

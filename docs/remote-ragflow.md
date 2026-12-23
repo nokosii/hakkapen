@@ -8,9 +8,13 @@
 
 遠端模式不會用本機命中冒充遠端成功。熟語典的完整詞義命中直接顯示原文與拼音；文化、歷史、情境等問題先判斷片段是否足以回答，再使用 profile 整理回答。不能以只有部分相同字詞的熟語代替答案。主對話、獨立熟語典查詢、AI 草稿及潤稿的用詞查詢均已接遠端；新詩及全文草稿仍是單一文稿與原有單一翻譯。
 
+Render 直接存取 RAGFlow 時實測收到非 JSON 的 HTTP 403；網址與金鑰已於 Render 管理頁核對，與本機 HTTP 200 的設定一致。知識庫帳號無法查看伺服器存取規則，不能據此斷言是哪條地區或防火牆規則。依「以現況處理」的要求，改用現有 HakkaGPT profile 的正式 RAG MCP 服務作連線備援，未修改防火牆、網路權限或金鑰。只有直接連線的非 JSON 403 才啟用；JSON 授權錯誤不會切換。
+
+備援採用實際保存的 `mcp__ragflow__ragflow_retrieval` 工具輸出，不採用模型摘要。核對工具呼叫的集合、完整文件允許清單及查詢字串，再核對文件版本，保留 collection／document／chunk ID。`retrieval_transport=hakkagpt_profile_mcp` 表示此路徑。MCP 目前不提供即時 run／progress，因此此路徑以已完成 embedding 的稽核快照加上本次文件名稱、大小、chunk 數、更新日期核對，並明記 `live_embedding_status_available=false`；不能宣稱每次查詢都重新確認 embedding 狀態。直接 API 路徑仍核對即時狀態。版本變動或缺少版本資訊的文件不引用。詳見 ADR-0029。
+
 Profile 名稱：`客天光｜遠端知識庫優先`，ID `78397328-aee9-4e68-89f4-0fdab98ddacd`。只建立／更新這份專用 profile，未改動內建 text／voice 或其他產品的 profile。保留目前內建文字規則、客家主體、代詞與引用規則，再加入實際 collection ID。提示詞快照見 `deploy/render/ragflow/system-prompt.txt`。
 
-後端直接限制 RAGFlow 的 `dataset_ids` 與 `document_ids`，不僅靠提示詞要求順序。profile 用於已檢索片段的充分性審查與引用綁定回答；翻譯及網路各自維持受限制的既有階段，避免套用 RAG profile 後每一步又重新查詢或越序。實際建立的遠端 session 必須回傳相同的 profile ID 才繼續。
+直接 API 由後端傳入 RAGFlow 的 `dataset_ids` 與 `document_ids`；MCP 路徑則核對已保存的工具呼叫參數，範圍不符或工具越序就停止，不採用其結果。profile 也用於已檢索片段的充分性審查與引用綁定回答；翻譯及網路各自維持受限制的既有階段。實際建立的遠端 session 必須回傳相同的 profile ID 才繼續。
 
 ## 確認的 collections
 
@@ -45,6 +49,7 @@ Profile 名稱：`客天光｜遠端知識庫優先`，ID `78397328-aee9-4e68-89
 | RAGFLOW_API_URL | `https://ragflow.ouob.net` |
 | RAGFLOW_API_KEY | 該 RAGFlow 帳號的既有 API key；不是登入密碼、HakkaGPT hkg_ 金鑰或翻譯 JWT |
 | HAKKA_REMOTE_RAG_MANIFEST | 選填，預設使用部署內的 collections.json |
+| HAKKA_RAG_PROFILE_FALLBACK | 選填，預設 `1`；設 `0` 關閉上述正式 MCP 備援 |
 
 其餘 HakkaGPT、Gemini、短句翻譯及 TTS 設定沿用。profile ID 已在檢查清單內，不需另外填 System Prompt 或 profile ID。啟用 remote 模式卻缺少金鑰或清單時，啟動會報明確錯誤；不偷偷退回本機。`/healthz` 應有 `knowledgeBackend="remote_ragflow"`、`remoteProfileConfigured=true`；這只表示設定已載入，仍應實際查詢確認連線。
 
@@ -66,6 +71,7 @@ python scripts/setup_remote_profile.py --env-file <私密env路徑> --audit <私
 - 本機瀏覽器已確認兩詞、候選選用、來源預設收合及遠端定位；文化問題的來源卡片也能顯示，不會因文中未出現文件名而隱藏。
 - 實際遠端備援測試：「請把『阿婆今天下午三點半去市場買菜。』翻成海陸客語」，熟語典及其他集合均不足後才呼叫翻譯，成功取得三個候選，未再搜尋網路。
 - 固定單元測試驗證雙遠端階段不足才翻譯、再網路；文件未 ready／變動／撤回、HTTP 200 但業務錯誤、非允許文件、profile 未生效及工具越序都不冒充成功。
-- 本次後端回歸 160 項通過（含遠端整合 21 項）；前端檢查 0 errors／0 warnings，正式建置通過。這些自動測試不取代上列實際遠端查詢。
+- Render 403 修復的本機實測：直接連線模擬相同 403，實際呼叫已部署的 HakkaGPT MCP，熟語典命中「火缽添油」「燒爐添炭」；「擐雞酒」則在第二階段命中 HCDC 與教育部原文，未呼叫翻譯或網路。
+- 修復後端回歸 175 項通過（含遠端整合 36 項）。前端未修改，原有檢查為 0 errors／0 warnings 且正式建置通過。這些自動測試不取代實際遠端查詢。
 
 官方 RAGFlow 介面依據：[HTTP API](https://ragflow.io/docs/http_api_reference)。檔案檢查與文化回答仍不代替真人專家校勘。

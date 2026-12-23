@@ -106,7 +106,7 @@ class RemoteRagflow:
         semaphore=asyncio.Semaphore(5);groups=[]
         async def inspect(dataset,doc):
             async with semaphore:
-                result={key:doc.get(key) for key in ('id','name','run','progress','chunk_count','size','status','update_time')}
+                result={key:doc.get(key) for key in ('id','name','run','progress','chunk_count','size','status','update_time','update_date')}
                 try:
                     data=await self.download(dataset['id'],doc['id'])
                     result.update(await asyncio.to_thread(check_document,data,doc['name'],doc.get('size')))
