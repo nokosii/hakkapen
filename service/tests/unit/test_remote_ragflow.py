@@ -228,6 +228,67 @@ async def test_partial_vocabulary_cannot_be_used_to_translate_a_whole_new_senten
     assert result.status=='insufficient' and not gateway.calls
 
 
+async def test_reverse_meaning_review_excludes_related_irony_and_preserves_original_dictionary_units():
+    config=manifest()
+    class Source(Client):
+        async def retrieve(self,*_):
+            return [raw(identifier=str(i),content=f'- 客語漢字: {head}\n- 華語解釋: {meaning}') for i,(head,meaning) in enumerate([
+                ('羞頭辱面','羞恥、丟臉。'),('瀉人面皮','使人丟臉、讓人丟人現眼。'),
+                ('見笑毋會死，慣勢就好','丟臉不會死，習慣就好。諷刺臉皮厚的人。')])]
+    class Reviewer:
+        def __init__(self):self.calls=[]
+        async def _ask(self,prompt,**kwargs):
+            self.calls.append(prompt)
+            assert '整體詞義及實際語用' in prompt and '反諷' in prompt
+            return json.dumps({'adequate':True,'indices':[0,1],'reason':'第三筆是反諷厚臉皮，不能當成直接形容丟臉'}),[],[],{}
+    reviewer=Reviewer()
+    answer=finalize_answer('形容丟臉的客語有哪些',await RemoteKnowledge(Source(config),config,reviewer).answer('形容丟臉的客語有哪些',True))
+    assert len(reviewer.calls)==1  # reviewed dictionary rows are never rewritten by another model
+    assert {row['word'] for row in answer.candidates}=={'羞頭辱面','瀉人面皮'}
+    assert '見笑毋會死' not in answer.text and len(answer.citations)==2
+    assert '解釋：使人丟臉、讓人丟人現眼。' in answer.text
+    assert [row['language'] for row in answer.units]==['hak','zh','hak','zh']
+
+
+async def test_example_after_an_unrelated_definition_cannot_bypass_semantic_review():
+    config=manifest()
+    class Source(Client):
+        async def retrieve(self,*_):return [raw(content='- 客語漢字: 替人作嫁\n- 華語解釋: 喻徒為他人勞苦。例句：獨立自主。')]
+    gateway=Gateway();gateway.adequate=False
+    answer=await RemoteKnowledge(Source(config),config,gateway).answer('形容獨立自主的客語有哪些',True)
+    assert not answer.adequate and len(gateway.calls)==1
+
+
+async def test_remote_new_year_word_overlap_is_insufficient_for_the_full_cultural_term():
+    config=manifest()
+    class Source(Client):
+        async def retrieve(self,*_):return [raw(content='- 客語漢字: 年三夜四\n- 華語解釋: 年關將近時，過年前準備年節。')]
+    gateway=Gateway();gateway.adequate=False
+    answer=await RemoteKnowledge(Source(config),config,gateway).answer('恩人過年是甚麼意思',True)
+    assert not answer.adequate and answer.status=='insufficient' and not answer.sources
+    assert '年三夜四' in gateway.calls[0][0]  # actually reviewed, rather than a fixed answer lookup
+
+
+async def test_cultural_review_keeps_full_context_alongside_an_exact_dictionary_headword():
+    config=manifest()
+    class Source(Client):
+        async def retrieve(self,question,dataset,documents):
+            if dataset=='dict':return [raw(document='another',content='- 客語漢字: 擐雞酒\n- 華語解釋: 提著雞酒。')]
+            return [raw(document='history',dataset='culture',content='地方文獻記載擐雞酒是元宵祈福與分享的習俗，這段另有歷史源流記述。')]
+    class Reviewer:
+        def __init__(self):self.calls=0
+        async def _ask(self,prompt,**kwargs):
+            self.calls+=1
+            if self.calls==1:
+                assert '提著雞酒。' in prompt and '歷史源流記述' in prompt
+                return json.dumps({'adequate':True,'indices':[1],'reason':'文化問題需要完整文獻脈絡'}),[],[],{}
+            assert '不把單一作品或地方經驗擴大成普遍史實' in prompt
+            return json.dumps({'adequate':True,'indices':[0],'text':'依地方文獻記述，擐雞酒與元宵祈福及分享相關。'}),[],[],{}
+    reviewer=Reviewer()
+    result=await RemoteKnowledge(Source(config),config,reviewer).answer('擐雞酒的歷史背景是什麼',False)
+    assert result.adequate and result.sources[0]['document_id']=='history' and reviewer.calls==2
+
+
 async def test_dictionary_insufficient_other_insufficient_translation_then_web_order():
     class Remote:
         async def answer(self,question,priority):return Answer('',status='insufficient')
