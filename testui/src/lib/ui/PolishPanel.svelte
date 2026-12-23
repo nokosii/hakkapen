@@ -2,6 +2,7 @@
  import { onDestroy, getContext } from 'svelte';
  import DiffReview from './DiffReview.svelte';
  import AnswerDetails from './AnswerDetails.svelte';
+ import VerifiedReading from './VerifiedReading.svelte';
  import type { Diff, Evidence } from '$lib/evidence';
  import { NO_INTERACTIONS, type Interactions } from '$lib/interactions';
  const interactions = getContext<Interactions>('hakka-interactions') ?? NO_INTERACTIONS;
@@ -44,6 +45,7 @@
   <div class="preview-heading"><h4>潤稿建議</h4><span>請對照上方原稿，確認人物、事實與語意。</span></div>
   {#if diff}{#key diff}<DiffReview {diff} onChange={value => preview = value} />{/key}{/if}
   <label class="sr-only" for="polish-preview">潤稿建議，可編輯</label><textarea id="polish-preview" bind:value={preview} rows="8" data-testid="polish-preview"></textarea>
+  <VerifiedReading text={preview} />
   {#if terms.length}<div class="terms"><span class="term-label">融入的客語詞彙</span>{#each terms.filter(term => preview.includes(term.word)) as term}<p>客語詞彙：<strong>{term.word}</strong><br /><span>解釋：{term.meaning}</span></p>{/each}</div>{:else}<p class="hint">{matched ? '已對照熟語詞義，本次未新增熟語，以保留原意為優先。' : '未找到適合的熟語，本次以語句潤飾為主。'}</p>{/if}
   {#if changed}<p class="error" role="status">原稿已更新，請重新潤稿，以免覆蓋新的內容。</p>{/if}
   <AnswerDetails data={evidence} text={preview} messageId="polish-preview" />

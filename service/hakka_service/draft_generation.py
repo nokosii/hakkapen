@@ -187,7 +187,7 @@ class HakkaDraftGenerator:
             pinyin = {'system':'逐段拼音（原典調符／GoHakka 調符，體系未統一，尚未專家覆核）','dialect':dialect,'text':'\n'.join(readings),'verified':False,'requested':include_pinyin}
             metadata = contract(text, supporting, dialect, include_pinyin, pinyin, len(records))
             if readings: metadata['pinyin'] = pinyin
-            return {'text': text, 'terms': used, 'dialect': dialect, 'warnings': warnings, 'genre': genre,
+            return {'text': text, 'content_language':'hak', 'answer_source':'translation', 'terms': used, 'dialect': dialect, 'warnings': warnings, 'genre': genre,
                     **metadata, 'alignment':alignment, 'normalizations': source_normalizations + output_normalizations,
                     'audience': audience.strip(), 'tone': tone.strip() or '自然親切',
                     'trace': [{'stage': 'priority_knowledge', 'count': len(records)},

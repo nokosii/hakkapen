@@ -6,6 +6,7 @@
  import PolishPanel from './PolishPanel.svelte';
  import AIDraftPanel from './AIDraftPanel.svelte';
  import WritingScaffold from './WritingScaffold.svelte';
+ import VerifiedReading from './VerifiedReading.svelte';
  let { onSuggest, userId }: { onSuggest: (text: string) => void; userId: string } = $props();
  const audiences = [
   { id: 'student', label: '學生', purpose: '把想說的，寫得更貼切', task: '作文裡想寫出人物的心情？先從一個意思，找貼切的客語熟語。', prompts: ['形容火上加油的客語有哪些', '挖東牆補西牆有哪些客語的說法'] },
@@ -68,6 +69,7 @@
     <label class="sr-only" for="writing-draft">書寫草稿</label>
     <textarea id="writing-draft" bind:this={editor} bind:value={manuscript} oninput={() => { copied = false; selected = ''; }} onselect={captureSelection} onkeyup={captureSelection} onpointerup={captureSelection} placeholder="今天想寫些什麼？&#10;&#10;可以先用熟悉的華語或客語，記下阿婆說過的話、一段客庄記憶，或課堂裡的靈感。&#10;&#10;遇到拿不準的說法，選取那段文字，到找詞區查詢。" data-testid="writing-draft"></textarea>
     <div class="draft-tools"><span>{Array.from(manuscript).length} 字</span><div><button class="ghost" disabled={!manuscript} onclick={copyDraft}>{copied ? '已複製' : '複製草稿'}</button><button class="ghost" disabled={!manuscript} onclick={download}>下載文字檔 <span aria-hidden="true">↓</span></button></div></div>
+    <VerifiedReading text={manuscript} />
    </section>
    <aside class="lookup-panel" aria-labelledby="lookup-heading">
     <span class="step">02 · 找到貼切說法</span><h3 id="lookup-heading">這個意思，客語怎麼說？</h3><p>先找詞義相近的熟語，再決定是否適合放進你的文章。</p>

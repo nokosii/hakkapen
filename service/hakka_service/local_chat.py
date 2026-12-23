@@ -168,6 +168,11 @@ def local_chat_router(pipeline: LocalPipeline, path, *, api_key='local-prototype
                 if research:
                     for change in result.normalizations: research.event(row.get('log_owner') or row['user'],'normalization_applied',{'scope':'answer','normalizations':[change]},row['session'])
                 units = result.units or [{'index':0,'language':'zh','text':result.text}]
+                languages={'hak' if unit.get('language')=='hak' and not unit.get('label') else 'zh' for unit in units if unit.get('text','').strip()}
+                metadata['content_language']='hak' if languages=={'hak'} else 'mixed' if 'hak' in languages else 'zh'
+                accepted=next((item for item in reversed(trace) if item['adequate'] and item['status'] in {'matched','translated','found'}),None)
+                if accepted:
+                    metadata['answer_source']='translation' if accepted['stage']=='hakka_translate' else 'web' if accepted['stage']=='search_web' else 'rag'
                 for unit in units:
                     emit(request_id, {'type':'TEXT_BLOCK_DELTA','reply_id':request_id,'block_id':f"text-{unit['index']}",'delta':unit['text'],'unit':unit})
                     blocks.append({'type':'text','text':unit['text']})

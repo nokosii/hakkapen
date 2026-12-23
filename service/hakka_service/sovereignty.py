@@ -101,7 +101,7 @@ def contract(text, sources=(), dialect='sixian', requested=False, pinyin=None, r
         readings = [f"{row['entry']}：{row['pinyin']['text']}" for row in bound if row['pinyin']['text']]
         base = {'system': '原典調符拼音（保留各來源體系）', 'dialect': dialect, 'text': '\n'.join(readings),
                 'verified': len(readings) == len(bound) and all(row['pinyin']['verified'] for row in bound), 'requested': requested}
-    candidates = [{**row, 'id': row.get('entry_id', row['source_id']), 'word': row.get('display_entry',row['entry']), 'meaning': row['gloss'],
+    candidates = [{**row, 'id': row.get('entry_id', row['source_id']), 'word': row.get('display_entry',row['entry']), 'meaning': row['gloss'], 'language':'hak',
                    'context': row['gloss'], 'difference': '本筆原典的說明重點：'+row['gloss'].split('。')[0]+'。請與其他候選的原典情境比較；原典未區分的語氣或腔調差異仍待查證。',
                    'rank_reason': f"{row['source_level']}；完整詞義吻合優先，同級依原典次序"} for row in bound if row.get('entry_is_word',True)][:4]
     return {'citations': citations, 'grounding_status': 'hit' if bound else 'partial' if retrieved else 'no_hit',

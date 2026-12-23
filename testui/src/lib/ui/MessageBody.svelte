@@ -10,7 +10,7 @@
 	 * Stored content: a string or blocks. Hints are notes for the model and are not shown. `units`: a Hakka voice
 	 * turn's reply units (their texts begin its text blocks); a unit left in Mandarin shows its label.
 	 */
-	let { content, units = null, speak = false, citations = [] }: { content: ContentBlock[] | string; units?: ReplyUnit[] | null; speak?: boolean; citations?:Citation[] } = $props();
+	let { content, units = null, speak = false, citations = [], language, dialect }: { content: ContentBlock[] | string; units?: ReplyUnit[] | null; speak?: boolean; citations?:Citation[]; language?:string; dialect?:string } = $props();
 	/** Split each text block into the units it starts with and the rest. */
 	function split(text: string, from: number): { parts: { text: string; unit?: ReplyUnit }[]; used: number } {
 		const parts: { text: string; unit?: ReplyUnit }[] = [];
@@ -46,6 +46,10 @@
 			{/each}
 		</div>
 	{:else if block.type === 'text'}
+  {#if speak && language === 'hak' && !units?.length}
+   <SpeechText text={answerText(str(block.text))} {citations} speak={true} {dialect} />
+  {:else}
   {#each (speak ? answerText(str(block.text)) : str(block.text)).split(/\n\s*\n/) as paragraph, n (n)}<SpeechText text={paragraph} {citations} hideSources={speak} />{/each}
+  {/if}
 	{/if}
 {/each}

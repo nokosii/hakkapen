@@ -49,7 +49,10 @@ test('completed audio is immediately downloadable, survives stop, and is cached 
  await panel.getByRole('button', { name: '停止朗讀' }).click();
  await panel.getByLabel('朗讀腔調').selectOption('sixian'); await expect(download).toBeEnabled();
  expect(requests).toEqual(['sixian', 'hailu']);
- await panel.getByTestId('ai-draft-preview').fill('𠊎轉屋下。'); await expect(download).toBeDisabled();
+ await panel.getByTestId('ai-draft-preview').fill('𠊎轉屋下。');
+ await expect(download).toHaveCount(0);
+ await panel.getByRole('checkbox',{name:'確認全文為客語，開啟朗讀'}).check();
+ await expect(download).toBeDisabled();
 });
 
 test('long passage downloads every segment in order as a single WAV', async ({ page }) => {

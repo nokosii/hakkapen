@@ -7,6 +7,7 @@
 	import SpeechText from './SpeechText.svelte';
  import AnswerDetails from './AnswerDetails.svelte';
  import type { Evidence } from '$lib/evidence';
+ import {replyLanguage} from '$lib/evidence';
 
 	let {
 		history,
@@ -88,7 +89,7 @@
 			{#if visible(message)}
 				<article class="msg {message.role === 'user' ? 'user' : 'assistant'}" data-testid="history-message" data-role={message.role}>
 					<div class="bubble">
-						<MessageBody speak={message.role === 'assistant'} citations={(message as unknown as Evidence).citations} content={message.content} units={Array.isArray(message.units) ? (message.units as ReplyUnit[]) : null} />
+						<MessageBody speak={message.role === 'assistant'} citations={(message as unknown as Evidence).citations} language={replyLanguage(message as unknown as Evidence,textOf(message))} dialect={(message as unknown as Evidence).pinyin?.dialect} content={message.content} units={Array.isArray(message.units) ? (message.units as ReplyUnit[]) : null} />
       {#if message.role === 'assistant'}<AnswerDetails data={message as unknown as Evidence} messageId={message.id} text={textOf(message)} />{/if}
 					</div>
 					<div class="meta">

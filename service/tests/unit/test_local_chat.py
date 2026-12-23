@@ -76,6 +76,8 @@ async def test_local_protocol_persists_replays_and_isolates_users(tmp_path):
         assert 'event: final' in response.text and '火缽添油' in response.text
         history=(await client.get(f'/api/v2/assistant/sessions/{session}/messages',headers=headers)).json()
         assert len(history['items'])==2
+        assert history['items'][-1]['answer_source']=='rag'
+        assert history['items'][-1]['content_language']=='mixed'
         assert [row['stage'] for row in history['items'][-1]['source_trace']]==['mcp__ragflow__ragflow_retrieval']
         # Retry the same request without executing or writing the turn again.
         assert (await client.post('/api/v2/assistant/text/stream',headers=headers,json=body)).status_code==200
@@ -85,3 +87,19 @@ async def test_local_protocol_persists_replays_and_isolates_users(tmp_path):
         assert (await client.get('/api/v2/assistant/sessions')).status_code==401
         conflict={**body,'text':'不同問題'}
         assert (await client.post('/api/v2/assistant/text/stream',headers=headers,json=conflict)).status_code==409
+
+
+@pytest.mark.parametrize('language,label,expected',[('hak',None,'hak'),('zh',None,'zh'),('hak','mandarin_fallback','zh')])
+async def test_saved_translation_language_comes_from_confirmed_units_not_user_request(tmp_path,language,label,expected):
+    async def translate(_):
+        unit={'index':0,'language':language,'text':'測試文字'}
+        if label:unit['label']=label
+        return Answer('測試文字',adequate=True,status='translated',units=[unit])
+    app=FastAPI();app.include_router(local_chat_router(LocalPipeline(EmptyKnowledge(),translate=translate),tmp_path/'chat.sqlite3'))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://local') as client:
+        token=(await client.post('/api/v2/auth/tokens',headers={'Authorization':'Bearer local-prototype','X-User-ID':'reader'})).json()['token']
+        headers={'Authorization':'Bearer '+token}
+        session=(await client.post('/api/v2/assistant/sessions',headers=headers)).json()['session_id']
+        await client.post('/api/v2/assistant/text/stream',headers=headers,json={'session_id':session,'request_id':str(uuid.uuid4()),'text':'請翻譯這段客語'})
+        message=(await client.get(f'/api/v2/assistant/sessions/{session}/messages',headers=headers)).json()['items'][-1]
+        assert message['content_language']==expected and message['answer_source']=='translation'

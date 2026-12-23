@@ -5,7 +5,7 @@
  import type { Evidence } from '$lib/evidence';
  import { NO_INTERACTIONS, type Interactions } from '$lib/interactions';
  const interactions = getContext<Interactions>('hakka-interactions') ?? NO_INTERACTIONS;
- import SpeechText from './SpeechText.svelte';
+ import VerifiedReading from './VerifiedReading.svelte';
  let { draft, role, userId, onApply }: { draft: string; role: string; userId: string; onApply: (text: string, mode: 'append' | 'replace') => void } = $props();
  let topic = $state(''); let keywords = $state('');
  let dialect = $state<'sixian' | 'hailu'>('sixian'); let length = $state(250);
@@ -55,7 +55,7 @@
    if (!response.ok) throw new Error(body.message || 'AI 客語草稿暫時無法產生。');
    if (typeof body.text !== 'string' || !body.text.trim()) throw new Error('未取得完整客語文稿，原稿未更動。');
    preview = body.text; generatedDialect = body.dialect; terms = body.terms ?? []; warnings = body.warnings ?? [];
-   evidence = body; generatedText=body.text;
+   evidence = {...body,answer_source:'translation',content_language:'hak'}; generatedText=body.text;
    generatedSettings = settings;
   } catch (e) {
    if (!(e instanceof DOMException && e.name === 'AbortError')) error = e instanceof Error ? e.message : '文稿產生失敗，原稿未更動。';
@@ -84,7 +84,7 @@
   <p class="hint">寫作對象：{generatedSettings.audience || '一般讀者'} · 語氣：{generatedSettings.tone}</p>
   {#key generatedText}<DraftSentenceReview text={generatedText} citations={evidence.citations} onChange={value=>preview=value} />{/key}
   <label class="sr-only" for="ai-draft-preview">AI 客語文稿預覽</label><textarea id="ai-draft-preview" bind:value={preview} rows="7" data-testid="ai-draft-preview"></textarea>
-  <SpeechText text={preview} speak={true} dialect={generatedDialect} showText={false} hideSources={false} />
+  <VerifiedReading text={preview} verifiedText={generatedText} language={evidence.content_language} dialect={generatedDialect} />
   <AnswerDetails data={evidence} text={preview} messageId="ai-draft-preview" />
   {#each warnings as warning}<p class="warning">{warning}</p>{/each}
   {#if terms.length}<div class="terms">{#each terms.filter(term => preview.includes(term.word)) as term}<p>客語詞彙：<strong>{term.word}</strong><br /><span>解釋：{term.meaning}</span></p>{/each}</div>{/if}

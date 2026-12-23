@@ -34,6 +34,7 @@ async def test_rag_then_composition_then_real_translation_and_raw_preservation(t
     result = await HakkaDraftGenerator(knowledge, compose, translate, audit_directory=tmp_path, overrides={}).generate('主題', '火上加油', 'hailu', 150)
     assert '火缽添油' in result['text'] and '\n\n' in result['text']
     assert result['dialect'] == 'hailu' and all(dialect == 'hailu' for _, dialect in seen)
+    assert result['content_language']=='hak' and result['answer_source']=='translation'
     assert [step['stage'] for step in result['trace']] == ['priority_knowledge', 'compose', 'hakka_translation']
     saved = json.loads(next(tmp_path.glob('*_gohakka_raw_translations.json')).read_text(encoding='utf-8'))
     assert saved['status'] == 'completed' and saved['mandarin_source']

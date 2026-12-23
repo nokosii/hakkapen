@@ -96,6 +96,7 @@
  }
  $effect(() => { window.addEventListener('hakka-stop-reading', stop); return () => window.removeEventListener('hakka-stop-reading', stop); });
  $effect(() => { void spoken; untrack(() => { stop(); clearClips(); }); });
+ $effect(() => { if (!speak) untrack(stop); });
  onDestroy(() => { stop(); clearClips(); });
 </script>
 

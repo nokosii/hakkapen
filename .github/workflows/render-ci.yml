@@ -26,6 +26,8 @@ jobs:
         working-directory: testui
       - run: bun run check && bun run build
         working-directory: testui
+      - run: bun test src/lib/evidence.test.ts
+        working-directory: testui
       - run: bunx playwright install --with-deps chromium
         working-directory: testui
       - name: Build the actual Render image
