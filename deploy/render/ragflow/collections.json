@@ -3021,7 +3021,7 @@
           "chunk_count": 8900,
           "size": 41310885,
           "status": "1",
-          "update_time": 1797980482648,
+          "update_time": 1798159476561,
           "bytes": 41310885,
           "sha256": "586e5ef0689d4c69ee18346b58951f553fe09b26dc866cca789a7d676343bdfc",
           "integrity": "passed",
@@ -3031,7 +3031,8 @@
           "columns": 22,
           "embedding_ready": false,
           "excluded": false,
-          "ready": false
+          "ready": false,
+          "update_date": "2026-12-25T00:44:36"
         },
         {
           "id": "e6ada3f488fc11f1b114bb1f533fc91b",
@@ -3327,7 +3328,6 @@
     "document_name": "客語熟語典[18K]-1.csv"
   },
   "audit_version": 1,
-  "audited_at": "2026-12-22T23:11:06.034132+00:00",
-  "profile_id": "78397328-aee9-4e68-89f4-0fdab98ddacd",
-  "retrieval_metadata_rechecked_at": "2026-12-23T00:04:45.672507+00:00"
+  "audited_at": "2026-12-25T00:46:44.396815+00:00",
+  "profile_id": "78397328-aee9-4e68-89f4-0fdab98ddacd"
 }

@@ -1,5 +1,7 @@
 # HakkaGPT profile 與遠端 RAGFlow
 
+最新重新稽核、實際查詢順序及兩個 Render 網站的差異，見 [2026-12-25 檢查報告](remote-ragflow-audit-2026-12-25.md)。
+
 本機已接上並實際驗證；Render 需設定下方環境變數後部署新版才會切換。帳號密碼未存入程式或 Git，RAGFlow 沿用帳號原有 API key，沒有建立新的金鑰。
 
 ## 查詢順序
